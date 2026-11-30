@@ -220,6 +220,11 @@ Static Function GrvModelo( oModel )
 
 	EndIf
 
+	If nOperation == MODEL_OPERATION_INSERT .And. Empty( oModel:GetValue( "NJHUNICO", "NJH_DATA" ) )
+		FwDateUpd(.F.) //garante dDataBase atualizada na virada do dia antes de gravar a data do ticket (NJH_DATA fica "presa" na data de abertura da tela se nao for atualizada aqui)
+		oModel:SetValue( "NJHUNICO", "NJH_DATA", dDataBase )
+	EndIf
+
 	FWFormCommit( oModel )
 
 	NJ0->(DbSetOrder(1))

@@ -24,13 +24,18 @@ Duas visoes, escolhidas no parametro "Tipo de Relatorio":
 Codigos de Centro de Custo (NJH_XCLVL) conhecidos:
   0102 = Aparecida de Goiania
   0121 = Trindade
+  0202 = Cidade Ocidental
+  0501 = Avare
   0606 = Paracatu
   9001 = Ituiutaba
 
 A saida usa a tela padrao do TReport (PrintDialog), que ja oferece exportacao
 para Excel, visualizacao do PDF em tela e opcao de download.
 
-Parametros: Centro de Custo De/Ate, Data De/Ate e Tipo de Relatorio.
+Parametros: Centro de Custo De/Ate, Data De/Ate, Tipo de Relatorio,
+Descricao do Produto e Nome do Fornecedor. Os dois ultimos sao opcionais e
+filtram por nome (NJH_DESPRO / NJH_NOMENT) com busca parcial (LIKE '%texto%'),
+sem diferenciar maiusculas/minusculas (UPPER no campo e no texto digitado).
 @type User Function
 /*/
 //=============================================================================
@@ -70,6 +75,9 @@ Static Function AjustaSX1(cPerg)
 	aAdd(aRegs, {cPerg,"03","Data De            ","Data De            ","Data De            ","mv_ch3","D", 8,0,0,"G","","mv_par03","","","",""})
 	aAdd(aRegs, {cPerg,"04","Data Ate           ","Data Ate           ","Data Ate           ","mv_ch4","D", 8,0,0,"G","","mv_par04","","","",""})
 	aAdd(aRegs, {cPerg,"05","Tipo de Relatorio  ","Tipo de Relatorio  ","Tipo de Relatorio  ","mv_ch5","N", 1,0,1,"C","","mv_par05","Sintetico","Analitico","",""})
+	// Filtros por nome (LIKE, sem diferenciar maiusculas/minusculas): vazio = todos
+	aAdd(aRegs, {cPerg,"06","Descricao Produto  ","Descricao Produto  ","Descricao Produto  ","mv_ch6","C",40,0,0,"G","","mv_par06","","","",""})
+	aAdd(aRegs, {cPerg,"07","Nome Fornecedor    ","Nome Fornecedor    ","Nome Fornecedor    ","mv_ch7","C",40,0,0,"G","","mv_par07","","","",""})
 
 	DbSelectArea("SX1")
 	SX1->(DbSetOrder(1))
@@ -116,9 +124,20 @@ Static Function xMontaQry3(lSint)
 	Local dDtDe  := If(Empty(mv_par03), CTOD("01/01/1900"), mv_par03)
 	Local dDtAte := If(Empty(mv_par04), Date(), mv_par04)
 	Local cNJH   := RetSqlName("NJH")
+	Local cDesPr := xParLike3("mv_par06")
+	Local cNomFo := xParLike3("mv_par07")
+	Local cFiltN := ""
 	Local cQ     := ""
 
 	Default lSint := .T.
+
+	// Filtros opcionais por nome: busca parcial, ignorando maiusculas/minusculas
+	If !Empty(cDesPr)
+		cFiltN += "AND UPPER(NJH.NJH_DESPRO) LIKE '%" + cDesPr + "%' "
+	EndIf
+	If !Empty(cNomFo)
+		cFiltN += "AND UPPER(NJH.NJH_NOMENT) LIKE '%" + cNomFo + "%' "
+	EndIf
 
 	If lSint
 		cQ += "SELECT NJH.NJH_XCLVL XCLVL, "
@@ -134,6 +153,7 @@ Static Function xMontaQry3(lSint)
 		//cQ += "AND NJH.NJH_FILIAL = '" + xFilial("NJH") + "' "
 		cQ += "AND NJH.NJH_XCLVL BETWEEN '" + cCCDe + "' AND '" + cCCAte + "' "
 		cQ += "AND NJH.NJH_DATA BETWEEN '" + DTOS(dDtDe) + "' AND '" + DTOS(dDtAte) + "' "
+		cQ += cFiltN
 		cQ += "GROUP BY NJH.NJH_XCLVL "
 		cQ += "ORDER BY NJH.NJH_XCLVL "
 	Else
@@ -143,10 +163,31 @@ Static Function xMontaQry3(lSint)
 		//cQ += "AND NJH.NJH_FILIAL = '" + xFilial("NJH") + "' "
 		cQ += "AND NJH.NJH_XCLVL BETWEEN '" + cCCDe + "' AND '" + cCCAte + "' "
 		cQ += "AND NJH.NJH_DATA BETWEEN '" + DTOS(dDtDe) + "' AND '" + DTOS(dDtAte) + "' "
+		cQ += cFiltN
 		cQ += "ORDER BY NJH.NJH_XCLVL, NJH.NJH_DATA, NJH.NJH_CODPAV "
 	EndIf
 
 Return cQ
+
+/*/{Protheus.doc} xParLike3
+Retorna o texto informado na pergunta cVar, sem espacos nas pontas, em
+MAIUSCULO e com aspas simples escapadas, pronto para uso em LIKE com
+UPPER(campo). Retorna vazio se a pergunta nao existir ou nao foi preenchida.
+@type Static Function
+@param cVar Character, nome da variavel da pergunta (ex.: "mv_par06")
+@return cTxt Character, texto tratado ou vazio
+/*/
+//=============================================================================
+Static Function xParLike3(cVar)
+//=============================================================================
+	Local cTxt := ""
+
+	If Type(cVar) == "C"
+		cTxt := Upper(AllTrim(&(cVar)))
+		cTxt := StrTran(cTxt, "'", "''")
+	EndIf
+
+Return cTxt
 
 /*/{Protheus.doc} xDescCC3
 Traduz o codigo do Centro de Custo (NJH_XCLVL) para o nome da unidade.
@@ -164,6 +205,8 @@ Static Function xDescCC3(cCC)
 	Do Case
 		Case cCC == "0102" ; cD := "APARECIDA DE GOIANIA"
 		Case cCC == "0121" ; cD := "TRINDADE"
+		Case cCC == "0202" ; cD := "CIDADE OCIDENTAL"
+		Case cCC == "0501" ; cD := "AVARE"
 		Case cCC == "0606" ; cD := "PARACATU"
 		Case cCC == "9001" ; cD := "ITUIUTABA"
 		Otherwise          ; cD := "CENTRO DE CUSTO " + cCC
@@ -210,6 +253,13 @@ Static Function xTitPer()
 
 	If !Empty(AllTrim(mv_par01)) .Or. (!Empty(AllTrim(mv_par02)) .And. AllTrim(mv_par02) <> "ZZZZZZZZZZZZZZZ")
 		cP += " - CC: " + AllTrim(mv_par01) + " a " + AllTrim(mv_par02)
+	EndIf
+
+	If Type("mv_par06") == "C" .And. !Empty(AllTrim(mv_par06))
+		cP += " - Desc. Produto: " + Upper(AllTrim(mv_par06))
+	EndIf
+	If Type("mv_par07") == "C" .And. !Empty(AllTrim(mv_par07))
+		cP += " - Fornecedor: " + Upper(AllTrim(mv_par07))
 	EndIf
 
 Return cP

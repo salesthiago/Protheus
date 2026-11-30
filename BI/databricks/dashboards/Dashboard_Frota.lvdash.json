@@ -4,7 +4,7 @@
       "name": "mnt_kpi",
       "displayName": "Frota - KPIs",
       "queryLines": [
-        "WITH c AS (SELECT * FROM quebec.gold.vw_mnt_custos WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND data BETWEEN :data_inicio AND :data_fim) SELECT (SELECT count(*) FROM quebec.gold.vw_mnt_os WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_abertura BETWEEN :data_inicio AND :data_fim) AS os_periodo, (SELECT count_if(NOT terminada) FROM quebec.gold.vw_mnt_os WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_abertura BETWEEN :data_inicio AND :data_fim) AS os_abertas, sum(valor) AS custo_total, try_divide(sum(valor), greatest(datediff(least(:data_fim, current_date()), :data_inicio) + 1, 1)) AS custo_dia, sum(CASE WHEN origem IN ('Peças', 'Serviços de terceiros') THEN valor ELSE 0 END) AS custo_manutencao, sum(CASE WHEN origem = 'Pneus' THEN valor ELSE 0 END) AS custo_pneus, sum(CASE WHEN origem = 'Combustível' THEN valor ELSE 0 END) AS custo_combustivel, count(DISTINCT bem) AS bens_com_custo FROM c"
+        "WITH c AS (SELECT * FROM quebec.gold.vw_mnt_custos WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND data BETWEEN :data_inicio AND :data_fim) SELECT (SELECT count(*) FROM quebec.gold.vw_mnt_os WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_abertura BETWEEN :data_inicio AND :data_fim) AS os_periodo, (SELECT count_if(NOT terminada) FROM quebec.gold.vw_mnt_os WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_abertura BETWEEN :data_inicio AND :data_fim) AS os_abertas, sum(valor) AS custo_total, try_divide(sum(valor), greatest(datediff(least(:data_fim, current_date()), :data_inicio) + 1, 1)) AS custo_dia, sum(CASE WHEN origem IN ('Peças', 'Serviços de terceiros', 'Mão de obra própria') THEN valor ELSE 0 END) AS custo_manutencao, sum(CASE WHEN origem = 'Pneus' THEN valor ELSE 0 END) AS custo_pneus, sum(CASE WHEN origem = 'Combustível' THEN valor ELSE 0 END) AS custo_combustivel, count(DISTINCT bem) AS bens_com_custo FROM c"
       ],
       "parameters": [
         {
@@ -73,7 +73,7 @@
       "name": "mnt_mes",
       "displayName": "Frota - OS por mês",
       "queryLines": [
-        "SELECT date_trunc('MONTH', dt_abertura) AS mes, tipo_manutencao, count(*) AS qtd_os FROM quebec.gold.vw_mnt_os WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_abertura BETWEEN :data_inicio AND :data_fim GROUP BY 1, 2 ORDER BY 1"
+        "SELECT date_trunc('MONTH', dt_abertura) AS mes, classe_manutencao, count(*) AS qtd_os FROM quebec.gold.vw_mnt_os WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_abertura BETWEEN :data_inicio AND :data_fim GROUP BY 1, 2 ORDER BY 1"
       ],
       "parameters": [
         {
@@ -556,14 +556,1262 @@
       "name": "mnt_ccs",
       "displayName": "Centros de custo (opções do filtro)",
       "queryLines": [
-        "SELECT centro_custo FROM (SELECT 'Todos' AS centro_custo UNION SELECT centro_custo FROM quebec.gold.vw_mnt_os UNION SELECT centro_custo FROM quebec.gold.vw_mnt_custos) WHERE centro_custo IS NOT NULL ORDER BY CASE WHEN centro_custo = 'Todos' THEN 0 ELSE 1 END, centro_custo"
+        "SELECT centro_custo FROM (SELECT 'Todos' AS centro_custo UNION SELECT centro_custo FROM quebec.gold.vw_mnt_os UNION SELECT centro_custo FROM quebec.gold.vw_mnt_custos UNION SELECT centro_custo FROM quebec.gold.vw_mnt_ss UNION SELECT centro_custo FROM quebec.gold.vw_mnt_compras_os) WHERE centro_custo IS NOT NULL ORDER BY CASE WHEN centro_custo = 'Todos' THEN 0 ELSE 1 END, centro_custo"
+      ]
+    },
+    {
+      "name": "mnt_of_kpi",
+      "displayName": "Oficina - KPIs",
+      "queryLines": [
+        "SELECT count(*) AS os_periodo, try_divide(count_if(classe_manutencao = 'Preventiva'), count_if(classe_manutencao IN ('Preventiva', 'Corretiva'))) AS pct_preventiva, sum(CASE WHEN classe_manutencao = 'Corretiva' THEN custo ELSE 0 END) AS custo_corretiva, sum(coalesce(custo_mo, 0)) AS custo_mo, percentile_approx(CASE WHEN terminada THEN downtime_horas END, 0.5) AS downtime_mediano, sum(CASE WHEN terminada THEN downtime_horas END) AS downtime_total FROM quebec.gold.vw_mnt_os WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_abertura BETWEEN :data_inicio AND :data_fim"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_of_kpi_atual",
+      "displayName": "Oficina - posição atual",
+      "queryLines": [
+        "SELECT (SELECT count(*) FROM quebec.gold.vw_mnt_os WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND NOT terminada) AS os_abertas, (SELECT count(*) FROM quebec.gold.vw_mnt_os_aguardando_peca WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo)) AS os_aguardando_peca"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_of_classe",
+      "displayName": "Oficina - classe por mês",
+      "queryLines": [
+        "SELECT date_trunc('MONTH', dt_abertura) AS mes, classe_manutencao, count(*) AS qtd_os, sum(custo) AS custo, sum(CASE WHEN terminada THEN downtime_horas END) AS downtime_horas FROM quebec.gold.vw_mnt_os WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_abertura BETWEEN :data_inicio AND :data_fim GROUP BY 1, 2 ORDER BY 1"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_of_down_bem",
+      "displayName": "Oficina - downtime por bem",
+      "queryLines": [
+        "SELECT CASE WHEN bem_nome LIKE concat(bem, '%') THEN bem_nome ELSE concat_ws(' - ', bem, bem_nome) END AS bem_desc, max(familia) AS familia, max(modelo) AS modelo, count(*) AS qtd_os, count_if(classe_manutencao = 'Corretiva') AS corretivas, sum(downtime_horas) AS downtime_horas, try_divide(sum(downtime_horas), 24) AS downtime_dias, percentile_approx(downtime_horas, 0.5) AS downtime_mediano, sum(custo) AS custo FROM quebec.gold.vw_mnt_os WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_abertura BETWEEN :data_inicio AND :data_fim GROUP BY bem, bem_nome ORDER BY downtime_horas DESC NULLS LAST LIMIT 30"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_of_down_fam",
+      "displayName": "Oficina - downtime por família",
+      "queryLines": [
+        "SELECT coalesce(familia, 'Sem familia') AS familia, classe_manutencao, sum(downtime_horas) AS downtime_horas, count(*) AS qtd_os FROM quebec.gold.vw_mnt_os WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_abertura BETWEEN :data_inicio AND :data_fim GROUP BY 1, 2"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_of_abertas",
+      "displayName": "Oficina - OS abertas",
+      "queryLines": [
+        "SELECT o.filial, o.centro_custo, o.OS, CASE WHEN o.bem_nome LIKE concat(o.bem, '%') THEN o.bem_nome ELSE concat_ws(' - ', o.bem, o.bem_nome) END AS bem_desc, o.placa, o.servico, o.classe_manutencao, o.dt_abertura, o.downtime_horas, round(o.downtime_horas / 24, 1) AS dias_parado, o.ss, CASE WHEN a.os IS NOT NULL THEN concat('Sim - ', a.etapa_critica) ELSE 'Não' END AS aguardando_peca FROM quebec.gold.vw_mnt_os o LEFT JOIN quebec.gold.vw_mnt_os_aguardando_peca a ON a.os = o.OS AND a.filial = o.filial WHERE (:filial = 'Todas' OR o.filial = :filial) AND (:centro_custo = 'Todos' OR o.centro_custo = :centro_custo) AND NOT o.terminada ORDER BY o.downtime_horas DESC NULLS LAST LIMIT 300"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_ss_kpi",
+      "displayName": "SS - KPIs",
+      "queryLines": [
+        "SELECT count(*) AS ss_periodo, try_divide(count_if(destino = 'Gerou OS'), count_if(destino <> 'Cancelada')) AS pct_gerou_os, try_divide(count_if(origem_ss = 'Checklist eOpera'), count(*)) AS pct_checklist, percentile_approx(horas_ate_os, 0.5) AS horas_ate_os_mediana, try_divide(count_if(reincidente_30d), count_if(destino <> 'Cancelada')) AS pct_reincidente FROM quebec.gold.vw_mnt_ss WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_abertura BETWEEN :data_inicio AND :data_fim"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_ss_kpi_atual",
+      "displayName": "SS - fila atual",
+      "queryLines": [
+        "SELECT count(*) AS ss_pendentes, count_if(faixa_idade = '4. +15 dias') AS ss_mais_15d FROM quebec.gold.vw_mnt_ss WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND pendente"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_ss_fila",
+      "displayName": "SS - fila por status e idade",
+      "queryLines": [
+        "SELECT status, faixa_idade, count(*) AS qtd FROM quebec.gold.vw_mnt_ss WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND pendente GROUP BY 1, 2"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_ss_mes",
+      "displayName": "SS - por mês e origem",
+      "queryLines": [
+        "SELECT date_trunc('MONTH', dt_abertura) AS mes, origem_ss, count(*) AS qtd, percentile_approx(horas_ate_os, 0.5) AS horas_ate_os FROM quebec.gold.vw_mnt_ss WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_abertura BETWEEN :data_inicio AND :data_fim GROUP BY 1, 2 ORDER BY 1"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_ss_destino",
+      "displayName": "SS - destino",
+      "queryLines": [
+        "SELECT destino, origem_ss, count(*) AS qtd FROM quebec.gold.vw_mnt_ss WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_abertura BETWEEN :data_inicio AND :data_fim GROUP BY 1, 2"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_ss_tipo",
+      "displayName": "SS - tipos de serviço",
+      "queryLines": [
+        "WITH t AS (SELECT tipo_servico, count(*) AS qtd, count_if(reincidente_30d) AS reincidentes, percentile_approx(horas_ate_os, 0.5) AS horas_ate_os FROM quebec.gold.vw_mnt_ss WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_abertura BETWEEN :data_inicio AND :data_fim AND destino <> 'Cancelada' GROUP BY 1) SELECT * FROM t ORDER BY qtd DESC LIMIT 20"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_ss_linha",
+      "displayName": "SS - linha do tempo",
+      "queryLines": [
+        "WITH s AS (SELECT * FROM quebec.gold.vw_mnt_ss WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_abertura BETWEEN :data_inicio AND :data_fim AND destino <> 'Cancelada') SELECT '1. Abertura → liberação' AS etapa, percentile_approx(horas_abertura_liberacao, 0.5) AS horas_mediana, percentile_approx(horas_abertura_liberacao, 0.9) AS horas_p90, try_divide(count(horas_abertura_liberacao), count(*)) AS pct_preenchido FROM s UNION ALL SELECT '2. Liberação → tratando', percentile_approx(horas_liberacao_tratamento, 0.5), percentile_approx(horas_liberacao_tratamento, 0.9), try_divide(count(horas_liberacao_tratamento), count(*)) FROM s UNION ALL SELECT '3. Tratando → encerramento', percentile_approx(horas_tratamento_fechamento, 0.5), percentile_approx(horas_tratamento_fechamento, 0.9), try_divide(count(horas_tratamento_fechamento), count(*)) FROM s UNION ALL SELECT '4. Abertura → OS gerada', percentile_approx(horas_ate_os, 0.5), percentile_approx(horas_ate_os, 0.9), try_divide(count(horas_ate_os), count(*)) FROM s ORDER BY 1"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_ss_reinc",
+      "displayName": "SS - reincidentes",
+      "queryLines": [
+        "SELECT filial, ss, dt_abertura, CASE WHEN bem_nome LIKE concat(bem, '%') THEN bem_nome ELSE concat_ws(' - ', bem, bem_nome) END AS bem_desc, placa, tipo_servico, status, os, origem_ss, descricao FROM quebec.gold.vw_mnt_ss WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_abertura BETWEEN :data_inicio AND :data_fim AND reincidente_30d ORDER BY bem_desc, dt_abertura LIMIT 500"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_ss_pend",
+      "displayName": "SS - pendentes",
+      "queryLines": [
+        "SELECT filial, centro_custo, ss, dt_abertura, idade_dias, status, prioridade, origem_ss, CASE WHEN bem_nome LIKE concat(bem, '%') THEN bem_nome ELSE concat_ws(' - ', bem, bem_nome) END AS bem_desc, placa, tipo_servico, os, descricao FROM quebec.gold.vw_mnt_ss WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND pendente ORDER BY idade_dias DESC LIMIT 500"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_co_kpi_atual",
+      "displayName": "Compras OS - pendências",
+      "queryLines": [
+        "SELECT (SELECT count(*) FROM quebec.gold.vw_mnt_os_aguardando_peca WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo)) AS os_aguardando, (SELECT percentile_approx(dias_parada, 0.5) FROM quebec.gold.vw_mnt_os_aguardando_peca WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo)) AS dias_parada_mediana, count(*) AS itens_pendentes, sum(coalesce(valor_pedido, 0)) AS valor_pendente, count_if(status_compra = '5. Entrega atrasada') AS itens_atrasados FROM quebec.gold.vw_mnt_compras_os WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND pendente"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_co_kpi",
+      "displayName": "Compras OS - lead time",
+      "queryLines": [
+        "SELECT count(*) AS itens_recebidos, percentile_approx(espera_dias, 0.5) AS espera_mediana, percentile_approx(espera_dias, 0.9) AS espera_p90, try_divide(count_if(atraso_dias > 0), count_if(dt_prev_entrega IS NOT NULL)) AS pct_atraso FROM quebec.gold.vw_mnt_compras_os WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_sc BETWEEN :data_inicio AND :data_fim AND status_compra = 'Recebido'"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_co_status",
+      "displayName": "Compras OS - itens pendentes por etapa",
+      "queryLines": [
+        "SELECT status_compra, count(*) AS itens, count(DISTINCT os) AS qtd_os, sum(coalesce(valor_pedido, 0)) AS valor FROM quebec.gold.vw_mnt_compras_os WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND pendente GROUP BY 1 ORDER BY 1"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_co_etapas",
+      "displayName": "Compras OS - dias por etapa e mês",
+      "queryLines": [
+        "WITH r AS (SELECT date_trunc('MONTH', dt_sc) AS mes, dias_os_ate_sc, dias_sc_ate_pedido, dias_pedido_ate_nf FROM quebec.gold.vw_mnt_compras_os WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_sc BETWEEN :data_inicio AND :data_fim AND status_compra = 'Recebido') SELECT mes, '1. OS → SC' AS etapa, percentile_approx(greatest(dias_os_ate_sc, 0), 0.5) AS dias FROM r GROUP BY 1 UNION ALL SELECT mes, '2. SC → pedido', percentile_approx(dias_sc_ate_pedido, 0.5) FROM r GROUP BY 1 UNION ALL SELECT mes, '3. Pedido → NF', percentile_approx(dias_pedido_ate_nf, 0.5) FROM r GROUP BY 1 ORDER BY 1, 2"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_co_forn",
+      "displayName": "Compras OS - fornecedores",
+      "queryLines": [
+        "SELECT coalesce(fornecedor, 'Sem fornecedor') AS fornecedor, count(*) AS itens, percentile_approx(dias_pedido_ate_nf, 0.5) AS dias_pedido_nf, avg(atraso_dias) AS atraso_medio, try_divide(count_if(atraso_dias > 0), count_if(dt_prev_entrega IS NOT NULL)) AS pct_atraso FROM quebec.gold.vw_mnt_compras_os WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_sc BETWEEN :data_inicio AND :data_fim AND status_compra = 'Recebido' GROUP BY 1 HAVING count(*) >= 3 ORDER BY dias_pedido_nf DESC LIMIT 20"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_co_os_aguardando",
+      "displayName": "Compras OS - OS aguardando peça",
+      "queryLines": [
+        "SELECT * FROM quebec.gold.vw_mnt_os_aguardando_peca WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) ORDER BY dias_parada DESC LIMIT 300"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "mnt_co_itens",
+      "displayName": "Compras OS - itens pendentes",
+      "queryLines": [
+        "SELECT filial, centro_custo, os, bem_desc, placa, sc, item_sc, produto, descricao, qtd_sc, um, dt_sc, pedido, dt_pedido, dt_prev_entrega, fornecedor, valor_pedido, status_compra, espera_dias, atraso_dias, terminada FROM quebec.gold.vw_mnt_compras_os WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND pendente ORDER BY espera_dias DESC LIMIT 500"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
       ]
     },
     {
       "name": "filiais",
       "displayName": "Filiais (opções do filtro)",
       "queryLines": [
-        "SELECT filial FROM (SELECT 'Todas' AS filial UNION SELECT filial FROM quebec.gold.vw_mnt_os UNION SELECT filial FROM quebec.gold.vw_mnt_custos UNION SELECT filial FROM quebec.gold.vw_mnt_os_atipicas) WHERE filial IS NOT NULL ORDER BY CASE WHEN filial = 'Todas' THEN 0 ELSE 1 END, filial"
+        "SELECT filial FROM (SELECT 'Todas' AS filial UNION SELECT filial FROM quebec.gold.vw_mnt_os UNION SELECT filial FROM quebec.gold.vw_mnt_custos UNION SELECT filial FROM quebec.gold.vw_mnt_os_atipicas UNION SELECT filial FROM quebec.gold.vw_mnt_os_aguardando_peca UNION SELECT filial FROM quebec.gold.vw_mnt_ss UNION SELECT filial FROM quebec.gold.vw_mnt_compras_os) WHERE filial IS NOT NULL ORDER BY CASE WHEN filial = 'Todas' THEN 0 ELSE 1 END, filial"
       ]
     }
   ],
@@ -579,7 +1827,7 @@
             "multilineTextboxSpec": {
               "lines": [
                 "## Custo da frota",
-                "**Custo da frota** = peças + pneus + serviços de terceiros das OS + combustível dos abastecimentos. **Custo/dia** = custo ÷ dias do período (contados até hoje).",
+                "**Custo da frota** = peças + pneus + serviços de terceiros + mão de obra própria das OS + combustível dos abastecimentos. **Custo/dia** = custo ÷ dias do período (contados até hoje).",
                 "**Detalhamento:** clique numa barra do ranking **50 bens com maior custo** (ou escolha no filtro *Bem*) e a composição, a evolução mensal e a tabela de lançamentos mostram só aquele bem. Clique de novo para limpar.",
                 "**OS atípicas:** custo mais de 3 desvios-padrão acima da média do mesmo serviço (z-score > 3). **Filtros:** o período vale para a abertura da OS e a data do abastecimento; o centro de custo é o da OS / do abastecimento."
               ]
@@ -600,7 +1848,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_071",
+            "name": "filtro_117",
             "queries": [
               {
                 "name": "dashboards_filiais_filial",
@@ -958,7 +2206,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_072",
+            "name": "filtro_118",
             "queries": [
               {
                 "name": "parameter_mnt_kpi_data_inicio",
@@ -1119,7 +2367,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_073",
+            "name": "filtro_119",
             "queries": [
               {
                 "name": "parameter_mnt_kpi_data_fim",
@@ -1394,7 +2642,7 @@
               "encodings": {
                 "value": {
                   "fieldName": "custo_manutencao",
-                  "displayName": "Manutenção (peças + terceiros)",
+                  "displayName": "Manutenção (peças + terceiros + MO)",
                   "format": {
                     "type": "number-currency",
                     "currencyCode": "BRL",
@@ -1408,7 +2656,7 @@
               },
               "frame": {
                 "showTitle": true,
-                "title": "Manutenção (peças + terceiros)"
+                "title": "Manutenção (peças + terceiros + MO)"
               }
             }
           },
@@ -2232,8 +3480,8 @@
                       "expression": "`qtd_os`"
                     },
                     {
-                      "name": "tipo_manutencao",
-                      "expression": "`tipo_manutencao`"
+                      "name": "classe_manutencao",
+                      "expression": "`classe_manutencao`"
                     }
                   ]
                 }
@@ -2258,16 +3506,16 @@
                   "displayName": "OS"
                 },
                 "color": {
-                  "fieldName": "tipo_manutencao",
+                  "fieldName": "classe_manutencao",
                   "scale": {
                     "type": "categorical"
                   },
-                  "displayName": "Tipo"
+                  "displayName": "Classe"
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "OS por mês e tipo de manutenção"
+                "title": "OS por mês: preventiva x corretiva"
               }
             }
           },
@@ -2528,6 +3776,4183 @@
             "y": 57,
             "width": 6,
             "height": 8
+          }
+        }
+      ]
+    },
+    {
+      "name": "pg_085",
+      "displayName": "Oficina",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "txt_071",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Oficina: preventiva x corretiva e tempo parado",
+                "**Preventiva** = OS gerada por plano de manutenção; **corretiva** = OS sem plano (plano 000000). Muita corretiva indica falha no plano preventivo, uso severo ou peça de baixa durabilidade.",
+                "**Downtime** = horas do início da parada real do bem (ou do início da manutenção) até o fim da parada; OS ainda aberta conta até agora. Os totais e a mediana usam só OS terminadas.",
+                "**OS abertas** e **aguardando peça** são a posição atual (não dependem do período)."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_120",
+            "queries": [
+              {
+                "name": "dashboards_filiais_filial",
+                "query": {
+                  "datasetName": "filiais",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "filial",
+                      "expression": "`filial`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_of_kpi_filial",
+                "query": {
+                  "datasetName": "mnt_of_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_of_kpi_atual_filial",
+                "query": {
+                  "datasetName": "mnt_of_kpi_atual",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_of_classe_filial",
+                "query": {
+                  "datasetName": "mnt_of_classe",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_of_down_bem_filial",
+                "query": {
+                  "datasetName": "mnt_of_down_bem",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_of_down_fam_filial",
+                "query": {
+                  "datasetName": "mnt_of_down_fam",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_of_abertas_filial",
+                "query": {
+                  "datasetName": "mnt_of_abertas",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "filial",
+                    "displayName": "Filial",
+                    "queryName": "dashboards_filiais_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_of_kpi_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_of_kpi_atual_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_of_classe_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_of_down_bem_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_of_down_fam_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_of_abertas_filial"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Filial"
+              }
+            }
+          }
+        },
+        {
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_084",
+            "queries": [
+              {
+                "name": "dashboards_mnt_ccs_centro_custo",
+                "query": {
+                  "datasetName": "mnt_ccs",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "centro_custo",
+                      "expression": "`centro_custo`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_of_kpi_centro_custo",
+                "query": {
+                  "datasetName": "mnt_of_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_of_kpi_atual_centro_custo",
+                "query": {
+                  "datasetName": "mnt_of_kpi_atual",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_of_classe_centro_custo",
+                "query": {
+                  "datasetName": "mnt_of_classe",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_of_down_bem_centro_custo",
+                "query": {
+                  "datasetName": "mnt_of_down_bem",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_of_down_fam_centro_custo",
+                "query": {
+                  "datasetName": "mnt_of_down_fam",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_of_abertas_centro_custo",
+                "query": {
+                  "datasetName": "mnt_of_abertas",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "centro_custo",
+                    "displayName": "Centro de custo",
+                    "queryName": "dashboards_mnt_ccs_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_of_kpi_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_of_kpi_atual_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_of_classe_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_of_down_bem_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_of_down_fam_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_of_abertas_centro_custo"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Centro de custo"
+              }
+            }
+          }
+        },
+        {
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 1,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_121",
+            "queries": [
+              {
+                "name": "parameter_mnt_of_kpi_data_inicio",
+                "query": {
+                  "datasetName": "mnt_of_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_of_classe_data_inicio",
+                "query": {
+                  "datasetName": "mnt_of_classe",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_of_down_bem_data_inicio",
+                "query": {
+                  "datasetName": "mnt_of_down_bem",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_of_down_fam_data_inicio",
+                "query": {
+                  "datasetName": "mnt_of_down_fam",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_mnt_of_kpi_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_mnt_of_classe_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_mnt_of_down_bem_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_mnt_of_down_fam_data_inicio"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Abertura da OS de"
+              }
+            }
+          }
+        },
+        {
+          "position": {
+            "x": 5,
+            "y": 2,
+            "width": 1,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_122",
+            "queries": [
+              {
+                "name": "parameter_mnt_of_kpi_data_fim",
+                "query": {
+                  "datasetName": "mnt_of_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_of_classe_data_fim",
+                "query": {
+                  "datasetName": "mnt_of_classe",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_of_down_bem_data_fim",
+                "query": {
+                  "datasetName": "mnt_of_down_bem",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_of_down_fam_data_fim",
+                "query": {
+                  "datasetName": "mnt_of_down_fam",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_mnt_of_kpi_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_mnt_of_classe_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_mnt_of_down_bem_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_mnt_of_down_fam_data_fim"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Abertura da OS até"
+              }
+            }
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_072",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_of_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "pct_preventiva",
+                      "expression": "`pct_preventiva`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "pct_preventiva",
+                  "displayName": "% preventiva",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "% preventiva"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_073",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_of_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "custo_corretiva",
+                      "expression": "`custo_corretiva`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "custo_corretiva",
+                  "displayName": "Custo das corretivas",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Custo das corretivas"
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_074",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_of_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "custo_mo",
+                      "expression": "`custo_mo`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "custo_mo",
+                  "displayName": "Mão de obra própria",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Mão de obra própria"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_075",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_of_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "downtime_mediano",
+                      "expression": "`downtime_mediano`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "downtime_mediano",
+                  "displayName": "Downtime mediano (h/OS)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Downtime mediano (h/OS)"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_076",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_of_kpi_atual",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "os_abertas",
+                      "expression": "`os_abertas`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "os_abertas",
+                  "displayName": "OS abertas (agora)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "OS abertas (agora)"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_077",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_of_kpi_atual",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "os_aguardando_peca",
+                      "expression": "`os_aguardando_peca`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "os_aguardando_peca",
+                  "displayName": "OS aguardando peça (agora)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "OS aguardando peça (agora)"
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_078",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_of_classe",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "mes",
+                      "expression": "`mes`"
+                    },
+                    {
+                      "name": "qtd_os",
+                      "expression": "`qtd_os`"
+                    },
+                    {
+                      "name": "classe_manutencao",
+                      "expression": "`classe_manutencao`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "mes",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Mês"
+                },
+                "y": {
+                  "fieldName": "qtd_os",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "OS"
+                },
+                "color": {
+                  "fieldName": "classe_manutencao",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Classe"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "OS por mês: preventiva x corretiva"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_079",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_of_classe",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "mes",
+                      "expression": "`mes`"
+                    },
+                    {
+                      "name": "custo",
+                      "expression": "`custo`"
+                    },
+                    {
+                      "name": "classe_manutencao",
+                      "expression": "`classe_manutencao`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "mes",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Mês"
+                },
+                "y": {
+                  "fieldName": "custo",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Custo",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "classe_manutencao",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Classe"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Custo por mês: preventiva x corretiva"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 7,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_080",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_of_down_bem",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "bem_desc",
+                      "expression": "`bem_desc`"
+                    },
+                    {
+                      "name": "downtime_horas",
+                      "expression": "`downtime_horas`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "downtime_horas",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Horas paradas",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "bem_desc",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Bem"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Bens com mais horas paradas (top 30)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 3,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_081",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_of_down_fam",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "familia",
+                      "expression": "`familia`"
+                    },
+                    {
+                      "name": "downtime_horas",
+                      "expression": "`downtime_horas`"
+                    },
+                    {
+                      "name": "classe_manutencao",
+                      "expression": "`classe_manutencao`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "downtime_horas",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Horas paradas",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "familia",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Família"
+                },
+                "color": {
+                  "fieldName": "classe_manutencao",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Classe"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Horas paradas por família e classe"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 14,
+            "width": 3,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl_082",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_of_down_bem",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "bem_desc",
+                      "expression": "`bem_desc`"
+                    },
+                    {
+                      "name": "familia",
+                      "expression": "`familia`"
+                    },
+                    {
+                      "name": "modelo",
+                      "expression": "`modelo`"
+                    },
+                    {
+                      "name": "qtd_os",
+                      "expression": "`qtd_os`"
+                    },
+                    {
+                      "name": "corretivas",
+                      "expression": "`corretivas`"
+                    },
+                    {
+                      "name": "downtime_horas",
+                      "expression": "`downtime_horas`"
+                    },
+                    {
+                      "name": "downtime_dias",
+                      "expression": "`downtime_dias`"
+                    },
+                    {
+                      "name": "downtime_mediano",
+                      "expression": "`downtime_mediano`"
+                    },
+                    {
+                      "name": "custo",
+                      "expression": "`custo`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "bem_desc",
+                    "displayName": "Bem"
+                  },
+                  {
+                    "fieldName": "familia",
+                    "displayName": "Família"
+                  },
+                  {
+                    "fieldName": "modelo",
+                    "displayName": "Modelo"
+                  },
+                  {
+                    "fieldName": "qtd_os",
+                    "displayName": "OS"
+                  },
+                  {
+                    "fieldName": "corretivas",
+                    "displayName": "Corretivas"
+                  },
+                  {
+                    "fieldName": "downtime_horas",
+                    "displayName": "Horas paradas"
+                  },
+                  {
+                    "fieldName": "downtime_dias",
+                    "displayName": "Dias parados"
+                  },
+                  {
+                    "fieldName": "downtime_mediano",
+                    "displayName": "Mediana h/OS"
+                  },
+                  {
+                    "fieldName": "custo",
+                    "displayName": "Custo"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Downtime por bem",
+                "showDescription": true,
+                "description": "Um conserto barato que deixa o veículo parado muitos dias pode custar mais que o reparo"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 22,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl_083",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_of_abertas",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "OS",
+                      "expression": "`OS`"
+                    },
+                    {
+                      "name": "bem_desc",
+                      "expression": "`bem_desc`"
+                    },
+                    {
+                      "name": "placa",
+                      "expression": "`placa`"
+                    },
+                    {
+                      "name": "servico",
+                      "expression": "`servico`"
+                    },
+                    {
+                      "name": "classe_manutencao",
+                      "expression": "`classe_manutencao`"
+                    },
+                    {
+                      "name": "dt_abertura",
+                      "expression": "`dt_abertura`"
+                    },
+                    {
+                      "name": "dias_parado",
+                      "expression": "`dias_parado`"
+                    },
+                    {
+                      "name": "aguardando_peca",
+                      "expression": "`aguardando_peca`"
+                    },
+                    {
+                      "name": "ss",
+                      "expression": "`ss`"
+                    },
+                    {
+                      "name": "filial",
+                      "expression": "`filial`"
+                    },
+                    {
+                      "name": "centro_custo",
+                      "expression": "`centro_custo`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "OS",
+                    "displayName": "OS"
+                  },
+                  {
+                    "fieldName": "bem_desc",
+                    "displayName": "Bem"
+                  },
+                  {
+                    "fieldName": "placa",
+                    "displayName": "Placa"
+                  },
+                  {
+                    "fieldName": "servico",
+                    "displayName": "Serviço"
+                  },
+                  {
+                    "fieldName": "classe_manutencao",
+                    "displayName": "Classe"
+                  },
+                  {
+                    "fieldName": "dt_abertura",
+                    "displayName": "Abertura"
+                  },
+                  {
+                    "fieldName": "dias_parado",
+                    "displayName": "Dias parado"
+                  },
+                  {
+                    "fieldName": "aguardando_peca",
+                    "displayName": "Aguardando peça"
+                  },
+                  {
+                    "fieldName": "ss",
+                    "displayName": "SS"
+                  },
+                  {
+                    "fieldName": "filial",
+                    "displayName": "Filial"
+                  },
+                  {
+                    "fieldName": "centro_custo",
+                    "displayName": "Centro de custo"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "OS abertas agora (mais tempo paradas primeiro)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 30,
+            "width": 6,
+            "height": 8
+          }
+        }
+      ]
+    },
+    {
+      "name": "pg_102",
+      "displayName": "Solicitações de serviço",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "txt_086",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Solicitações de serviço (SS)",
+                "A SS registra **quando o problema foi relatado**, antes da OS. Parte delas vem do **checklist do eOpera** (aberta automaticamente quando o motorista aponta um problema).",
+                "**Destino:** gerou OS, encerrada sem OS (atendimento simples ou improcedente) ou cancelada. **Horas até a OS:** da abertura da SS à abertura da OS gerada.",
+                "**Reincidente:** outra SS do mesmo bem e mesmo tipo de serviço nos 30 dias anteriores - o problema voltou. **Fila** (pendentes: aguardando análise, liberada, tratando, programado) é a posição atual."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_123",
+            "queries": [
+              {
+                "name": "dashboards_filiais_filial",
+                "query": {
+                  "datasetName": "filiais",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "filial",
+                      "expression": "`filial`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_kpi_filial",
+                "query": {
+                  "datasetName": "mnt_ss_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_kpi_atual_filial",
+                "query": {
+                  "datasetName": "mnt_ss_kpi_atual",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_fila_filial",
+                "query": {
+                  "datasetName": "mnt_ss_fila",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_mes_filial",
+                "query": {
+                  "datasetName": "mnt_ss_mes",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_destino_filial",
+                "query": {
+                  "datasetName": "mnt_ss_destino",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_tipo_filial",
+                "query": {
+                  "datasetName": "mnt_ss_tipo",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_linha_filial",
+                "query": {
+                  "datasetName": "mnt_ss_linha",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_pend_filial",
+                "query": {
+                  "datasetName": "mnt_ss_pend",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_reinc_filial",
+                "query": {
+                  "datasetName": "mnt_ss_reinc",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "filial",
+                    "displayName": "Filial",
+                    "queryName": "dashboards_filiais_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_ss_kpi_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_ss_kpi_atual_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_ss_fila_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_ss_mes_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_ss_destino_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_ss_tipo_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_ss_linha_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_ss_pend_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_ss_reinc_filial"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Filial"
+              }
+            }
+          }
+        },
+        {
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_101",
+            "queries": [
+              {
+                "name": "dashboards_mnt_ccs_centro_custo",
+                "query": {
+                  "datasetName": "mnt_ccs",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "centro_custo",
+                      "expression": "`centro_custo`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_kpi_centro_custo",
+                "query": {
+                  "datasetName": "mnt_ss_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_kpi_atual_centro_custo",
+                "query": {
+                  "datasetName": "mnt_ss_kpi_atual",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_fila_centro_custo",
+                "query": {
+                  "datasetName": "mnt_ss_fila",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_mes_centro_custo",
+                "query": {
+                  "datasetName": "mnt_ss_mes",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_destino_centro_custo",
+                "query": {
+                  "datasetName": "mnt_ss_destino",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_tipo_centro_custo",
+                "query": {
+                  "datasetName": "mnt_ss_tipo",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_linha_centro_custo",
+                "query": {
+                  "datasetName": "mnt_ss_linha",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_reinc_centro_custo",
+                "query": {
+                  "datasetName": "mnt_ss_reinc",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_pend_centro_custo",
+                "query": {
+                  "datasetName": "mnt_ss_pend",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "centro_custo",
+                    "displayName": "Centro de custo",
+                    "queryName": "dashboards_mnt_ccs_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_ss_kpi_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_ss_kpi_atual_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_ss_fila_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_ss_mes_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_ss_destino_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_ss_tipo_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_ss_linha_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_ss_reinc_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_ss_pend_centro_custo"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Centro de custo"
+              }
+            }
+          }
+        },
+        {
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 1,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_124",
+            "queries": [
+              {
+                "name": "parameter_mnt_ss_kpi_data_inicio",
+                "query": {
+                  "datasetName": "mnt_ss_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_mes_data_inicio",
+                "query": {
+                  "datasetName": "mnt_ss_mes",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_destino_data_inicio",
+                "query": {
+                  "datasetName": "mnt_ss_destino",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_tipo_data_inicio",
+                "query": {
+                  "datasetName": "mnt_ss_tipo",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_linha_data_inicio",
+                "query": {
+                  "datasetName": "mnt_ss_linha",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_reinc_data_inicio",
+                "query": {
+                  "datasetName": "mnt_ss_reinc",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_mnt_ss_kpi_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_mnt_ss_mes_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_mnt_ss_destino_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_mnt_ss_tipo_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_mnt_ss_linha_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_mnt_ss_reinc_data_inicio"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Abertura da SS de"
+              }
+            }
+          }
+        },
+        {
+          "position": {
+            "x": 5,
+            "y": 2,
+            "width": 1,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_125",
+            "queries": [
+              {
+                "name": "parameter_mnt_ss_kpi_data_fim",
+                "query": {
+                  "datasetName": "mnt_ss_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_mes_data_fim",
+                "query": {
+                  "datasetName": "mnt_ss_mes",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_destino_data_fim",
+                "query": {
+                  "datasetName": "mnt_ss_destino",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_tipo_data_fim",
+                "query": {
+                  "datasetName": "mnt_ss_tipo",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_linha_data_fim",
+                "query": {
+                  "datasetName": "mnt_ss_linha",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_ss_reinc_data_fim",
+                "query": {
+                  "datasetName": "mnt_ss_reinc",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_mnt_ss_kpi_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_mnt_ss_mes_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_mnt_ss_destino_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_mnt_ss_tipo_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_mnt_ss_linha_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_mnt_ss_reinc_data_fim"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Abertura da SS até"
+              }
+            }
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_087",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_ss_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "ss_periodo",
+                      "expression": "`ss_periodo`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "ss_periodo",
+                  "displayName": "SS no período",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "SS no período"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_088",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_ss_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "pct_gerou_os",
+                      "expression": "`pct_gerou_os`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "pct_gerou_os",
+                  "displayName": "% que gerou OS",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "% que gerou OS"
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_089",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_ss_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "pct_checklist",
+                      "expression": "`pct_checklist`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "pct_checklist",
+                  "displayName": "% vindas do checklist",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "% vindas do checklist"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_090",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_ss_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "horas_ate_os_mediana",
+                      "expression": "`horas_ate_os_mediana`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "horas_ate_os_mediana",
+                  "displayName": "Horas até a OS (mediana)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Horas até a OS (mediana)"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_091",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_ss_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "pct_reincidente",
+                      "expression": "`pct_reincidente`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "pct_reincidente",
+                  "displayName": "% reincidentes (30 dias)",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "% reincidentes (30 dias)"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_092",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_ss_kpi_atual",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "ss_pendentes",
+                      "expression": "`ss_pendentes`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "ss_pendentes",
+                  "displayName": "SS na fila (agora)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "SS na fila (agora)"
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_093",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_ss_fila",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "qtd",
+                      "expression": "`qtd`"
+                    },
+                    {
+                      "name": "faixa_idade",
+                      "expression": "`faixa_idade`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "qtd",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "SS"
+                },
+                "y": {
+                  "fieldName": "status",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Status"
+                },
+                "color": {
+                  "fieldName": "faixa_idade",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Em aberto há"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Fila atual: status x tempo em aberto"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_094",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_ss_mes",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "mes",
+                      "expression": "`mes`"
+                    },
+                    {
+                      "name": "qtd",
+                      "expression": "`qtd`"
+                    },
+                    {
+                      "name": "origem_ss",
+                      "expression": "`origem_ss`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "mes",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Mês"
+                },
+                "y": {
+                  "fieldName": "qtd",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "SS"
+                },
+                "color": {
+                  "fieldName": "origem_ss",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Origem"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "SS por mês e origem"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 7,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_095",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_ss_destino",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "destino",
+                      "expression": "`destino`"
+                    },
+                    {
+                      "name": "qtd",
+                      "expression": "`qtd`"
+                    },
+                    {
+                      "name": "origem_ss",
+                      "expression": "`origem_ss`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "qtd",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "SS"
+                },
+                "y": {
+                  "fieldName": "destino",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Destino"
+                },
+                "color": {
+                  "fieldName": "origem_ss",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Origem"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Destino das SS"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_096",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_ss_tipo",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "tipo_servico",
+                      "expression": "`tipo_servico`"
+                    },
+                    {
+                      "name": "qtd",
+                      "expression": "`qtd`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "qtd",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "SS"
+                },
+                "y": {
+                  "fieldName": "tipo_servico",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Tipo de serviço"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Tipos de serviço mais solicitados (top 20)"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 14,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_097",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_ss_linha",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "etapa",
+                      "expression": "`etapa`"
+                    },
+                    {
+                      "name": "horas_mediana",
+                      "expression": "`horas_mediana`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "horas_mediana",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Horas (mediana)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "etapa",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Etapa"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Linha do tempo da SS: horas por etapa (mediana)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 21,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl_098",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_ss_linha",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "etapa",
+                      "expression": "`etapa`"
+                    },
+                    {
+                      "name": "horas_mediana",
+                      "expression": "`horas_mediana`"
+                    },
+                    {
+                      "name": "horas_p90",
+                      "expression": "`horas_p90`"
+                    },
+                    {
+                      "name": "pct_preenchido",
+                      "expression": "`pct_preenchido`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "etapa",
+                    "displayName": "Etapa"
+                  },
+                  {
+                    "fieldName": "horas_mediana",
+                    "displayName": "Mediana (h)"
+                  },
+                  {
+                    "fieldName": "horas_p90",
+                    "displayName": "P90 (h)"
+                  },
+                  {
+                    "fieldName": "pct_preenchido",
+                    "displayName": "% das SS com a etapa registrada"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Linha do tempo: mediana, P90 e preenchimento",
+                "showDescription": true,
+                "description": "Datas de liberação e tratamento não são obrigatórias: % baixo = etapa pouco registrada"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 21,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl_099",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_ss_pend",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "ss",
+                      "expression": "`ss`"
+                    },
+                    {
+                      "name": "dt_abertura",
+                      "expression": "`dt_abertura`"
+                    },
+                    {
+                      "name": "idade_dias",
+                      "expression": "`idade_dias`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "prioridade",
+                      "expression": "`prioridade`"
+                    },
+                    {
+                      "name": "bem_desc",
+                      "expression": "`bem_desc`"
+                    },
+                    {
+                      "name": "placa",
+                      "expression": "`placa`"
+                    },
+                    {
+                      "name": "tipo_servico",
+                      "expression": "`tipo_servico`"
+                    },
+                    {
+                      "name": "origem_ss",
+                      "expression": "`origem_ss`"
+                    },
+                    {
+                      "name": "os",
+                      "expression": "`os`"
+                    },
+                    {
+                      "name": "descricao",
+                      "expression": "`descricao`"
+                    },
+                    {
+                      "name": "filial",
+                      "expression": "`filial`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "ss",
+                    "displayName": "SS"
+                  },
+                  {
+                    "fieldName": "dt_abertura",
+                    "displayName": "Abertura"
+                  },
+                  {
+                    "fieldName": "idade_dias",
+                    "displayName": "Dias em aberto"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "prioridade",
+                    "displayName": "Prioridade"
+                  },
+                  {
+                    "fieldName": "bem_desc",
+                    "displayName": "Bem"
+                  },
+                  {
+                    "fieldName": "placa",
+                    "displayName": "Placa"
+                  },
+                  {
+                    "fieldName": "tipo_servico",
+                    "displayName": "Tipo de serviço"
+                  },
+                  {
+                    "fieldName": "origem_ss",
+                    "displayName": "Origem"
+                  },
+                  {
+                    "fieldName": "os",
+                    "displayName": "OS"
+                  },
+                  {
+                    "fieldName": "descricao",
+                    "displayName": "Descrição"
+                  },
+                  {
+                    "fieldName": "filial",
+                    "displayName": "Filial"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Fila de SS pendentes (mais antigas primeiro)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 27,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl_100",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_ss_reinc",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "bem_desc",
+                      "expression": "`bem_desc`"
+                    },
+                    {
+                      "name": "placa",
+                      "expression": "`placa`"
+                    },
+                    {
+                      "name": "tipo_servico",
+                      "expression": "`tipo_servico`"
+                    },
+                    {
+                      "name": "ss",
+                      "expression": "`ss`"
+                    },
+                    {
+                      "name": "dt_abertura",
+                      "expression": "`dt_abertura`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "os",
+                      "expression": "`os`"
+                    },
+                    {
+                      "name": "origem_ss",
+                      "expression": "`origem_ss`"
+                    },
+                    {
+                      "name": "descricao",
+                      "expression": "`descricao`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "bem_desc",
+                    "displayName": "Bem"
+                  },
+                  {
+                    "fieldName": "placa",
+                    "displayName": "Placa"
+                  },
+                  {
+                    "fieldName": "tipo_servico",
+                    "displayName": "Tipo de serviço"
+                  },
+                  {
+                    "fieldName": "ss",
+                    "displayName": "SS"
+                  },
+                  {
+                    "fieldName": "dt_abertura",
+                    "displayName": "Abertura"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "os",
+                    "displayName": "OS"
+                  },
+                  {
+                    "fieldName": "origem_ss",
+                    "displayName": "Origem"
+                  },
+                  {
+                    "fieldName": "descricao",
+                    "displayName": "Descrição"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "SS reincidentes: o mesmo problema voltou em até 30 dias",
+                "showDescription": true,
+                "description": "Retrabalho: a correção anterior não resolveu, ou a peça tem baixa durabilidade"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 35,
+            "width": 6,
+            "height": 8
+          }
+        }
+      ]
+    },
+    {
+      "name": "pg_116",
+      "displayName": "Peças e compras das OS",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "txt_103",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Peças: tempo de compra e OS paradas aguardando peça",
+                "Cada peça pedida pela OS gera um item de **solicitação de compra** (SC) ligado à OS. O caminho medido é **OS → SC → pedido → nota fiscal**.",
+                "**Espera da peça** = da emissão da SC até a última NF de entrada (itens recebidos; o período é a emissão da SC). **Atraso** = dias além da entrega prevista no pedido.",
+                "**OS aguardando peça** = OS não terminada com pelo menos um item ainda pendente; **etapa crítica** = a etapa do item mais longe de chegar. Pendências são a posição atual."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_126",
+            "queries": [
+              {
+                "name": "dashboards_filiais_filial",
+                "query": {
+                  "datasetName": "filiais",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "filial",
+                      "expression": "`filial`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_co_kpi_atual_filial",
+                "query": {
+                  "datasetName": "mnt_co_kpi_atual",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_co_kpi_filial",
+                "query": {
+                  "datasetName": "mnt_co_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_co_status_filial",
+                "query": {
+                  "datasetName": "mnt_co_status",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_co_etapas_filial",
+                "query": {
+                  "datasetName": "mnt_co_etapas",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_co_os_aguardando_filial",
+                "query": {
+                  "datasetName": "mnt_co_os_aguardando",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_co_itens_filial",
+                "query": {
+                  "datasetName": "mnt_co_itens",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_co_forn_filial",
+                "query": {
+                  "datasetName": "mnt_co_forn",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "filial",
+                    "displayName": "Filial",
+                    "queryName": "dashboards_filiais_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_co_kpi_atual_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_co_kpi_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_co_status_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_co_etapas_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_co_os_aguardando_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_co_itens_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_mnt_co_forn_filial"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Filial"
+              }
+            }
+          }
+        },
+        {
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_115",
+            "queries": [
+              {
+                "name": "dashboards_mnt_ccs_centro_custo",
+                "query": {
+                  "datasetName": "mnt_ccs",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "centro_custo",
+                      "expression": "`centro_custo`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_co_kpi_atual_centro_custo",
+                "query": {
+                  "datasetName": "mnt_co_kpi_atual",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_co_kpi_centro_custo",
+                "query": {
+                  "datasetName": "mnt_co_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_co_status_centro_custo",
+                "query": {
+                  "datasetName": "mnt_co_status",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_co_etapas_centro_custo",
+                "query": {
+                  "datasetName": "mnt_co_etapas",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_co_forn_centro_custo",
+                "query": {
+                  "datasetName": "mnt_co_forn",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_co_os_aguardando_centro_custo",
+                "query": {
+                  "datasetName": "mnt_co_os_aguardando",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_co_itens_centro_custo",
+                "query": {
+                  "datasetName": "mnt_co_itens",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "centro_custo",
+                    "displayName": "Centro de custo",
+                    "queryName": "dashboards_mnt_ccs_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_co_kpi_atual_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_co_kpi_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_co_status_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_co_etapas_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_co_forn_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_co_os_aguardando_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_mnt_co_itens_centro_custo"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Centro de custo"
+              }
+            }
+          }
+        },
+        {
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 1,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_127",
+            "queries": [
+              {
+                "name": "parameter_mnt_co_kpi_data_inicio",
+                "query": {
+                  "datasetName": "mnt_co_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_co_etapas_data_inicio",
+                "query": {
+                  "datasetName": "mnt_co_etapas",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_co_forn_data_inicio",
+                "query": {
+                  "datasetName": "mnt_co_forn",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_mnt_co_kpi_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_mnt_co_etapas_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_mnt_co_forn_data_inicio"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Emissão da SC de"
+              }
+            }
+          }
+        },
+        {
+          "position": {
+            "x": 5,
+            "y": 2,
+            "width": 1,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_128",
+            "queries": [
+              {
+                "name": "parameter_mnt_co_kpi_data_fim",
+                "query": {
+                  "datasetName": "mnt_co_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_co_etapas_data_fim",
+                "query": {
+                  "datasetName": "mnt_co_etapas",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_mnt_co_forn_data_fim",
+                "query": {
+                  "datasetName": "mnt_co_forn",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_mnt_co_kpi_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_mnt_co_etapas_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_mnt_co_forn_data_fim"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Emissão da SC até"
+              }
+            }
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_104",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_co_kpi_atual",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "os_aguardando",
+                      "expression": "`os_aguardando`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "os_aguardando",
+                  "displayName": "OS paradas aguardando peça",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "OS paradas aguardando peça"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_105",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_co_kpi_atual",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "dias_parada_mediana",
+                      "expression": "`dias_parada_mediana`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "dias_parada_mediana",
+                  "displayName": "Dias parados (mediana)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Dias parados (mediana)"
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_106",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_co_kpi_atual",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "itens_pendentes",
+                      "expression": "`itens_pendentes`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "itens_pendentes",
+                  "displayName": "Itens de compra pendentes",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Itens de compra pendentes"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_107",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_co_kpi_atual",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "itens_atrasados",
+                      "expression": "`itens_atrasados`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "itens_atrasados",
+                  "displayName": "Itens com entrega atrasada",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Itens com entrega atrasada"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_108",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_co_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "espera_mediana",
+                      "expression": "`espera_mediana`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "espera_mediana",
+                  "displayName": "Espera da peça (mediana, dias)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Espera da peça (mediana, dias)"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_109",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_co_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "espera_p90",
+                      "expression": "`espera_p90`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "espera_p90",
+                  "displayName": "Espera da peça (P90, dias)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Espera da peça (P90, dias)"
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_110",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_co_status",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "status_compra",
+                      "expression": "`status_compra`"
+                    },
+                    {
+                      "name": "itens",
+                      "expression": "`itens`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "itens",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Itens"
+                },
+                "y": {
+                  "fieldName": "status_compra",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Etapa"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Itens pendentes por etapa (agora)",
+                "showDescription": true,
+                "description": "Onde a peça está parada: aprovação da SC, cotação/pedido, aprovação do pedido ou entrega"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_111",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_co_etapas",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "mes",
+                      "expression": "`mes`"
+                    },
+                    {
+                      "name": "dias",
+                      "expression": "`dias`"
+                    },
+                    {
+                      "name": "etapa",
+                      "expression": "`etapa`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "mes",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Mês da SC"
+                },
+                "y": {
+                  "fieldName": "dias",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Dias"
+                },
+                "color": {
+                  "fieldName": "etapa",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Etapa"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Dias por etapa (mediana, itens recebidos)"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 7,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl_112",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_co_os_aguardando",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "os",
+                      "expression": "`os`"
+                    },
+                    {
+                      "name": "bem_desc",
+                      "expression": "`bem_desc`"
+                    },
+                    {
+                      "name": "placa",
+                      "expression": "`placa`"
+                    },
+                    {
+                      "name": "servico",
+                      "expression": "`servico`"
+                    },
+                    {
+                      "name": "classe_manutencao",
+                      "expression": "`classe_manutencao`"
+                    },
+                    {
+                      "name": "dt_abertura_os",
+                      "expression": "`dt_abertura_os`"
+                    },
+                    {
+                      "name": "dias_parada",
+                      "expression": "`dias_parada`"
+                    },
+                    {
+                      "name": "itens_pendentes",
+                      "expression": "`itens_pendentes`"
+                    },
+                    {
+                      "name": "etapa_critica",
+                      "expression": "`etapa_critica`"
+                    },
+                    {
+                      "name": "maior_espera_dias",
+                      "expression": "`maior_espera_dias`"
+                    },
+                    {
+                      "name": "maior_atraso_dias",
+                      "expression": "`maior_atraso_dias`"
+                    },
+                    {
+                      "name": "valor_pendente",
+                      "expression": "`valor_pendente`"
+                    },
+                    {
+                      "name": "fornecedores",
+                      "expression": "`fornecedores`"
+                    },
+                    {
+                      "name": "pecas",
+                      "expression": "`pecas`"
+                    },
+                    {
+                      "name": "filial",
+                      "expression": "`filial`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "os",
+                    "displayName": "OS"
+                  },
+                  {
+                    "fieldName": "bem_desc",
+                    "displayName": "Bem"
+                  },
+                  {
+                    "fieldName": "placa",
+                    "displayName": "Placa"
+                  },
+                  {
+                    "fieldName": "servico",
+                    "displayName": "Serviço"
+                  },
+                  {
+                    "fieldName": "classe_manutencao",
+                    "displayName": "Classe"
+                  },
+                  {
+                    "fieldName": "dt_abertura_os",
+                    "displayName": "Abertura da OS"
+                  },
+                  {
+                    "fieldName": "dias_parada",
+                    "displayName": "Dias parada"
+                  },
+                  {
+                    "fieldName": "itens_pendentes",
+                    "displayName": "Itens pendentes"
+                  },
+                  {
+                    "fieldName": "etapa_critica",
+                    "displayName": "Etapa crítica"
+                  },
+                  {
+                    "fieldName": "maior_espera_dias",
+                    "displayName": "Maior espera (dias)"
+                  },
+                  {
+                    "fieldName": "maior_atraso_dias",
+                    "displayName": "Maior atraso (dias)"
+                  },
+                  {
+                    "fieldName": "valor_pendente",
+                    "displayName": "Valor pendente"
+                  },
+                  {
+                    "fieldName": "fornecedores",
+                    "displayName": "Fornecedores"
+                  },
+                  {
+                    "fieldName": "pecas",
+                    "displayName": "Peças"
+                  },
+                  {
+                    "fieldName": "filial",
+                    "displayName": "Filial"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "OS paradas aguardando peça (mais tempo paradas primeiro)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 6,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl_113",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_co_itens",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "os",
+                      "expression": "`os`"
+                    },
+                    {
+                      "name": "bem_desc",
+                      "expression": "`bem_desc`"
+                    },
+                    {
+                      "name": "sc",
+                      "expression": "`sc`"
+                    },
+                    {
+                      "name": "descricao",
+                      "expression": "`descricao`"
+                    },
+                    {
+                      "name": "qtd_sc",
+                      "expression": "`qtd_sc`"
+                    },
+                    {
+                      "name": "dt_sc",
+                      "expression": "`dt_sc`"
+                    },
+                    {
+                      "name": "pedido",
+                      "expression": "`pedido`"
+                    },
+                    {
+                      "name": "dt_pedido",
+                      "expression": "`dt_pedido`"
+                    },
+                    {
+                      "name": "dt_prev_entrega",
+                      "expression": "`dt_prev_entrega`"
+                    },
+                    {
+                      "name": "fornecedor",
+                      "expression": "`fornecedor`"
+                    },
+                    {
+                      "name": "status_compra",
+                      "expression": "`status_compra`"
+                    },
+                    {
+                      "name": "espera_dias",
+                      "expression": "`espera_dias`"
+                    },
+                    {
+                      "name": "atraso_dias",
+                      "expression": "`atraso_dias`"
+                    },
+                    {
+                      "name": "terminada",
+                      "expression": "`terminada`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "os",
+                    "displayName": "OS"
+                  },
+                  {
+                    "fieldName": "bem_desc",
+                    "displayName": "Bem"
+                  },
+                  {
+                    "fieldName": "sc",
+                    "displayName": "SC"
+                  },
+                  {
+                    "fieldName": "descricao",
+                    "displayName": "Peça"
+                  },
+                  {
+                    "fieldName": "qtd_sc",
+                    "displayName": "Qtd"
+                  },
+                  {
+                    "fieldName": "dt_sc",
+                    "displayName": "Emissão SC"
+                  },
+                  {
+                    "fieldName": "pedido",
+                    "displayName": "Pedido"
+                  },
+                  {
+                    "fieldName": "dt_pedido",
+                    "displayName": "Emissão pedido"
+                  },
+                  {
+                    "fieldName": "dt_prev_entrega",
+                    "displayName": "Entrega prevista"
+                  },
+                  {
+                    "fieldName": "fornecedor",
+                    "displayName": "Fornecedor"
+                  },
+                  {
+                    "fieldName": "status_compra",
+                    "displayName": "Etapa"
+                  },
+                  {
+                    "fieldName": "espera_dias",
+                    "displayName": "Espera (dias)"
+                  },
+                  {
+                    "fieldName": "atraso_dias",
+                    "displayName": "Atraso (dias)"
+                  },
+                  {
+                    "fieldName": "terminada",
+                    "displayName": "OS terminada"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Itens de compra pendentes das OS",
+                "showDescription": true,
+                "description": "Inclui itens de OS já terminadas (peça chegou depois ou a OS foi fechada sem ela)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 23,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl_114",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mnt_co_forn",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "fornecedor",
+                      "expression": "`fornecedor`"
+                    },
+                    {
+                      "name": "itens",
+                      "expression": "`itens`"
+                    },
+                    {
+                      "name": "dias_pedido_nf",
+                      "expression": "`dias_pedido_nf`"
+                    },
+                    {
+                      "name": "atraso_medio",
+                      "expression": "`atraso_medio`"
+                    },
+                    {
+                      "name": "pct_atraso",
+                      "expression": "`pct_atraso`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "fornecedor",
+                    "displayName": "Fornecedor"
+                  },
+                  {
+                    "fieldName": "itens",
+                    "displayName": "Itens"
+                  },
+                  {
+                    "fieldName": "dias_pedido_nf",
+                    "displayName": "Pedido → NF (mediana, dias)"
+                  },
+                  {
+                    "fieldName": "atraso_medio",
+                    "displayName": "Atraso médio (dias)"
+                  },
+                  {
+                    "fieldName": "pct_atraso",
+                    "displayName": "% com atraso"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Fornecedores: prazo de entrega das peças das OS (3+ itens recebidos)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 31,
+            "width": 6,
+            "height": 7
           }
         }
       ]

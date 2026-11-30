@@ -63,10 +63,13 @@ class ProtheusAPI:
         self.s.auth = (user, password)               # gera o header Authorization: Basic ...
         self.s.headers.update({"Accept": "application/json"})
 
-    def get(self, path, params=None, tentativas=3):
+    def get(self, path, params=None, tentativas=5):
         for i in range(tentativas):
             r = self.s.get(f"{self.base}{path}", params=params, timeout=600)
-            if r.status_code >= 500 and i < tentativas - 1:
+            # 5xx e o 403 "Usuario sem acesso a empresa/filial" sao intermitentes no REST
+            # do Protheus (thread que nao montou o ambiente): espera e tenta de novo
+            transitorio = r.status_code >= 500 or (r.status_code == 403 and "empresa" in r.text.lower())
+            if transitorio and i < tentativas - 1:
                 time.sleep(5 * (i + 1))
                 continue
             if not r.ok:
@@ -166,6 +169,8 @@ CARGAS = [
     ("mnt_combustivel_requisicao",        "/bi/frota/combustivel-requisicao",      None),
     ("mnt_hodometro",                     "/bi/frota/hodometro",                   None),
     ("mnt_abastecimentos",                "/bi/frota/abastecimentos",              None),
+    ("mnt_solicitacoes",                  "/bi/frota/solicitacoes",                None),
+    ("mnt_compras_os",                    "/bi/frota/compras-os",                  None),
     ("est_saldos",                        "/bi/estoque/saldos",                    None),
     ("est_fechamentos",                   "/bi/estoque/fechamentos",               None),
     ("est_ajustes",                       "/bi/estoque/ajustes",                   None),

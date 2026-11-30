@@ -14,7 +14,7 @@
 # MAGIC |---|---|
 # MAGIC | Financeiro | aging, fluxo de vencimentos, Pareto/HHI de fornecedores, pagamentos com media movel, prazo e pontualidade |
 # MAGIC | Compras | fila de aprovacao (so aprovadores da SAL, dentro da alcada) por aprovador, nivel e idade, lead time SC -> pedido (mediana e P90), status das SCs |
-# MAGIC | Frota | custo por bem (pecas, pneus, terceiros e combustivel) com detalhamento, custo por dia e por km, OS por mes e tipo, OS com custo atipico (z-score) |
+# MAGIC | Frota | custo por bem (pecas, pneus, terceiros, mao de obra propria e combustivel) com detalhamento, custo por dia e por km, preventiva x corretiva, downtime, OS com custo atipico (z-score), solicitacoes de servico (fila, SLA, reincidencia), compras das pecas das OS (lead time por etapa, OS paradas aguardando peca) |
 # MAGIC | Estoque | curva ABC, estoque parado, saldo negativo, evolucao dos fechamentos, ajustes |
 # MAGIC | Pessoas | headcount, turnover, folha por mes, atestados e acidentes (agregados, sem nomes) |
 # MAGIC | Contratos | so contratos de compra: valor contratado x consumido, crescimento por revisoes, revisados em 30 dias, medicoes por mes/CC/fornecedor/projeto, alertas |
@@ -394,21 +394,70 @@ GROUP BY filial, mes
 
 # MAGIC %md
 # MAGIC ## Frota
-# MAGIC O tipo de manutencao vem como codigo (T4_TIPOMAN). Ajuste o `CASE` de `tipo_manutencao` com os nomes usados no cadastro de servicos (ST4).
+# MAGIC Tipo de manutencao: nome do cadastro STE (ou o codigo T4_TIPOMAN). Classe: OS com plano = Preventiva, plano 000000 = Corretiva.
+# MAGIC Downtime: inicio da parada real ate o fim (OS aberta: ate agora). Ciclo da falha: do relato na SS (TQB) ate o fim.
+# MAGIC Solicitacoes de servico (`vw_mnt_ss`) e compras das pecas das OS (`vw_mnt_compras_os`, `vw_mnt_os_aguardando_peca`).
 
 # COMMAND ----------
 
+def DTH(d, h):
+    """Data (AAAAMMDD) + hora (HH:MM ou HH:MM:SS) do Protheus -> TIMESTAMP. Hora vazia/invalida = 00:00; data vazia = NULL."""
+    return (f"coalesce(try_to_timestamp(concat(trim({d}), ' ', substr(trim({h}), 1, 5)), 'yyyyMMdd HH:mm'), "
+            f"CAST({DT(d)} AS TIMESTAMP))")
+
+def _o(c, sem="CAST(NULL AS STRING)"):
+    """Coluna da bronze mnt_ordens (alias o), ou `sem` se a API ainda nao a devolve."""
+    r = COL("mnt_ordens", c, sem)
+    return f"o.{c}" if r == c else r
+
+_tem_ss = spark.catalog.tableExists(f"{B}.mnt_solicitacoes")
+_tem_cos = spark.catalog.tableExists(f"{B}.mnt_compras_os")
+_BENS = (f"(SELECT COD, max(NOME) AS NOME, max(FAMD) AS FAMD, max({COL('mnt_bens', 'MODD')}) AS MODD, "
+         f"max({COL('mnt_bens', 'PLACA')}) AS PLACA FROM {B}.mnt_bens GROUP BY COD)")
+# abertura da SS que originou a OS (TQB_ORDEM): e o momento em que a falha foi relatada
+_ss_os = (f"""LEFT JOIN (SELECT trim(FIL) AS fil, trim(OS) AS os, min({DTH('ABE', 'HABE')}) AS abertura_ss, min(trim(SS)) AS ss
+            FROM {B}.mnt_solicitacoes WHERE trim(coalesce(OS, '')) <> '' GROUP BY 1, 2) s
+  ON s.fil = trim(o.FIL) AND s.os = trim(o.OS)""" if _tem_ss else
+          "LEFT JOIN (SELECT CAST(NULL AS TIMESTAMP) AS abertura_ss, CAST(NULL AS STRING) AS ss) s ON false")
+
+# classe: OS com plano de manutencao = Preventiva; plano 000000 (ou vazio) = Corretiva
+# downtime_horas: parada real do bem (TJ_DTPRINI/HOPRINI, senao inicio da manutencao, senao abertura) ate o fim da parada
+#   (OS aberta: ate agora). ciclo_falha_horas: do relato da falha na SS (se houver) ate o fim - o bem pode ter seguido
+#   rodando entre a SS e a OS, por isso fica separado do downtime.
 view("vw_mnt_os", f"""
-SELECT {FIL('o.FIL')} AS filial, trim(o.FIL) AS cod_filial, {CC('o.CC')} AS centro_custo,
-       o.OS, o.BEM AS bem, b.NOME AS bem_nome, b.FAMD AS familia, o.SERVD AS servico,
-       CASE o.TMAN WHEN '' THEN 'Sem tipo' ELSE concat('Tipo ', o.TMAN) END AS tipo_manutencao,
-       {DT('o.ABE')} AS dt_abertura, {DT('o.INI')} AS dt_inicio, {DT('o.FIM')} AS dt_fim,
-       o.TERM = 'S' AS terminada,
-       o.P AS custo_pecas, o.TR AS custo_terceiros, o.P + o.TR AS custo, o.H AS horas,
-       datediff({DT('o.FIM')}, {DT('o.ABE')}) AS dias_ate_fim
-FROM {B}.mnt_ordens o
--- o mesmo codigo de bem existe em mais de uma filial: agrupa para nao duplicar as OS
-LEFT JOIN (SELECT COD, max(NOME) AS NOME, max(FAMD) AS FAMD FROM {B}.mnt_bens GROUP BY COD) b ON b.COD = o.BEM
+WITH base AS (
+  SELECT {FIL('o.FIL')} AS filial, trim(o.FIL) AS cod_filial, {CC('o.CC')} AS centro_custo,
+         o.OS, o.BEM AS bem, b.NOME AS bem_nome, b.FAMD AS familia, b.MODD AS modelo, b.PLACA AS placa,
+         o.SERVD AS servico,
+         coalesce(nullif(trim({_o('TMAND')}), ''), CASE trim(o.TMAN) WHEN '' THEN 'Sem tipo' ELSE concat('Tipo ', o.TMAN) END) AS tipo_manutencao,
+         CASE WHEN {_o('PLANO')} IS NULL THEN 'Sem informação'
+              WHEN trim({_o('PLANO')}) IN ('', '000000') THEN 'Corretiva' ELSE 'Preventiva' END AS classe_manutencao,
+         trim({_o('PLANO')}) AS plano,
+         {DT('o.ABE')} AS dt_abertura, {DT('o.INI')} AS dt_inicio, {DT('o.FIM')} AS dt_fim,
+         {DTH('o.ABE', _o('HABE'))} AS abertura_os,
+         coalesce({DTH(_o('PINI'), _o('HPINI'))}, {DTH('o.INI', _o('HINI'))}, {DTH('o.ABE', _o('HABE'))}) AS inicio_parada,
+         CASE WHEN o.TERM = 'S' THEN coalesce({DTH(_o('PFIM'), _o('HPFIM'))}, {DTH('o.FIM', _o('HFIM'))}) END AS fim_parada,
+         s.abertura_ss, s.ss,
+         o.TERM = 'S' AS terminada,
+         CAST(o.P AS DOUBLE) AS custo_pecas, CAST(o.TR AS DOUBLE) AS custo_terceiros,
+         coalesce(try_cast({_o('MO', '0')} AS DOUBLE), 0) AS custo_mo, CAST(o.H AS DOUBLE) AS horas
+  FROM {B}.mnt_ordens o
+  -- o mesmo codigo de bem existe em mais de uma filial: agrupa para nao duplicar as OS
+  LEFT JOIN {_BENS} b ON b.COD = o.BEM
+  {_ss_os}
+  WHERE coalesce(trim({_o('SITUACA')}), '') <> 'C'     -- OS canceladas ficam de fora
+)
+SELECT x.* EXCEPT (h_par, h_fal), custo_pecas + custo_terceiros + coalesce(custo_mo, 0) AS custo,
+       datediff(dt_fim, dt_abertura) AS dias_ate_fim,
+       -- horas negativas (datas digitadas fora de ordem) ficam NULL; greatest() do Spark ignoraria o NULL
+       CASE WHEN h_par >= 0 THEN round(h_par, 1) END AS downtime_horas,
+       CASE WHEN h_fal >= 0 THEN round(h_fal, 1) END AS ciclo_falha_horas
+FROM (SELECT base.*, least(coalesce(abertura_ss, inicio_parada), inicio_parada) AS inicio_falha,
+             (unix_timestamp(coalesce(fim_parada, CASE WHEN NOT terminada THEN current_timestamp() END))
+              - unix_timestamp(inicio_parada)) / 3600 AS h_par,
+             (unix_timestamp(coalesce(fim_parada, CASE WHEN NOT terminada THEN current_timestamp() END))
+              - unix_timestamp(least(coalesce(abertura_ss, inicio_parada), inicio_parada))) / 3600 AS h_fal
+      FROM base) x
 """)
 
 view("vw_mnt_kpi", f"""
@@ -434,13 +483,17 @@ WHERE dt_abertura >= add_months(current_date(), -12)
 GROUP BY 1, 2
 """)
 
+# km rodados: KM = soma das diferencas entre leituras consecutivas (API nova, inclui a virada do mes);
+# sem a coluna (bronze antiga), cai no MAX - MIN do mes
+_KM = f"coalesce(try_cast({COL('mnt_hodometro', 'KM', 'CAST(NULL AS DOUBLE)')} AS DOUBLE), greatest(MX - MN, 0))"
+
 view("vw_mnt_custo_bem", f"""
 WITH c AS (
   SELECT filial, bem, max(bem_nome) AS bem_nome, max(familia) AS familia, count(*) AS qtd_os, sum(custo) AS custo
   FROM {TODAS(f'{G}.vw_mnt_os')} WHERE dt_abertura >= add_months(current_date(), -12) GROUP BY filial, bem
 ), k AS (
   -- km rodados do bem (todas as leituras do hodometro, em qualquer filial)
-  SELECT BEM AS bem, sum(greatest(MX - MN, 0)) AS km_rodados
+  SELECT BEM AS bem, sum({_KM}) AS km_rodados
   FROM {B}.mnt_hodometro WHERE {YM('YM')} >= add_months(current_date(), -12) GROUP BY BEM
 )
 SELECT c.*, k.km_rodados, try_divide(c.custo, k.km_rodados) AS custo_por_km
@@ -463,14 +516,15 @@ WHERE qtd_servico >= 10 AND try_divide(custo - media_servico, desvio_servico) > 
 
 # km rodados por bem e mes (todas as leituras do hodometro, em qualquer filial), para o custo x km no periodo
 view("vw_mnt_km_mes", f"""
-SELECT BEM AS bem, {YM('YM')} AS mes, sum(greatest(MX - MN, 0)) AS km_rodados
+SELECT BEM AS bem, {YM('YM')} AS mes, sum({_KM}) AS km_rodados
 FROM {B}.mnt_hodometro WHERE {YM('YM')} IS NOT NULL GROUP BY 1, 2
 """)
 
-# Detalhamento do custo de cada bem: uma linha por lancamento (OS x produto, OS x terceiros, abastecimento).
-# origem: Peças | Pneus | Serviços de terceiros | Combustível
+# Detalhamento do custo de cada bem: uma linha por lancamento (OS x produto, OS x terceiros, OS x mao de obra, abastecimento).
+# origem: Peças | Pneus | Serviços de terceiros | Mão de obra própria | Combustível
 #  - Pneus: peca aplicada na OS cujo produto ou grupo tem "PNEU" na descricao, e servico de terceiros em OS
 #    cujo servico tem "PNEU", "RECAP" ou "BORRACH" no nome. Ajuste PNEU_PECA / PNEU_SERV se o cadastro usar outro nome.
+#  - Mao de obra propria: insumos M (funcionario) e E (especialidade) realizados na OS.
 #  - Combustivel: abastecimentos do SIGAMNT (TQN, endpoint /bi/frota/abastecimentos). Sem a tabela bronze, fica vazio.
 PNEU_PECA = "(upper(coalesce(p.DESCR, '')) LIKE '%PNEU%' OR upper(coalesce(p.GRPD, '')) LIKE '%PNEU%')"
 PNEU_SERV = "(upper(coalesce(o.servico, '')) RLIKE 'PNEU|RECAP|BORRACH')"
@@ -498,8 +552,146 @@ FROM (
          CASE WHEN {PNEU_SERV} THEN 'Pneus' ELSE 'Serviços de terceiros' END,
          concat('OS ', o.OS, ' - ', coalesce(o.servico, '')), 'Serviço de terceiros', CAST(NULL AS DOUBLE),
          CAST(o.custo_terceiros AS DOUBLE)
-  FROM o WHERE o.custo_terceiros <> 0{_abast}
+  FROM o WHERE o.custo_terceiros <> 0
+  UNION ALL
+  SELECT o.filial, o.centro_custo, o.bem, o.bem_nome, o.familia, o.dt_abertura, 'Mão de obra própria',
+         concat('OS ', o.OS, ' - ', coalesce(o.servico, '')), 'Mão de obra própria', o.horas, o.custo_mo
+  FROM o WHERE coalesce(o.custo_mo, 0) <> 0{_abast}
 ) WHERE valor <> 0
+""")
+
+# Solicitacoes de servico (TQB). status: A=Aguardando analise, D=Liberada, T=Tratando, P=Programado,
+# E=Encerrada, C=Cancelada. Linha do tempo (TQB_XDTLIB/XDTTRA/XDTPRO + horas, nao obrigatorios): horas
+# abertura -> liberacao -> tratando -> fechamento, medidas so quando as duas pontas estao preenchidas. origem_ss: SS criada pelo checklist do eOpera (origem RPC / usuario eopera-app) ou manual.
+# reincidente_30d: houve outra SS (nao cancelada) do mesmo bem e mesmo tipo de servico nos 30 dias anteriores.
+if _tem_ss:
+    def _s(c, sem="CAST(NULL AS STRING)"):
+        r = COL("mnt_solicitacoes", c, sem)
+        return f"q.{c}" if r == c else r
+    view("vw_mnt_ss", f"""
+WITH s AS (
+  SELECT {FIL('q.FIL')} AS filial, trim(q.FIL) AS cod_filial, {CC('q.CC')} AS centro_custo,
+         trim(q.SS) AS ss, trim(q.BEM) AS bem, b.NOME AS bem_nome, b.FAMD AS familia,
+         coalesce(nullif(trim({_s('PLACA')}), ''), b.PLACA) AS placa,
+         trim(q.SERV) AS cod_servico, coalesce(nullif(trim(q.SERVD), ''), nullif(trim(q.SERV), ''), 'Sem tipo') AS tipo_servico,
+         CASE trim(q.PRIORI) WHEN '1' THEN '1 - Alta' WHEN '2' THEN '2 - Média' WHEN '3' THEN '3 - Baixa'
+              WHEN '' THEN 'Sem prioridade' ELSE trim(q.PRIORI) END AS prioridade,
+         trim(q.STATUS) AS cod_status,
+         CASE trim(q.STATUS) WHEN 'A' THEN '1. Aguardando análise' WHEN 'D' THEN '2. Liberada'
+              WHEN 'T' THEN '3. Tratando' WHEN 'P' THEN '4. Programado' WHEN 'E' THEN '5. Encerrada'
+              WHEN 'C' THEN '6. Cancelada' ELSE concat('Status ', trim(q.STATUS)) END AS status,
+         trim(q.STATUS) IN ('A', 'D', 'T', 'P') AS pendente,
+         CASE WHEN trim(coalesce({_s('ORIGEM')}, '')) = 'RPC' OR lower(trim(q.USUARIO)) = 'eopera-app'
+              THEN 'Checklist eOpera' ELSE 'Manual' END AS origem_ss,
+         trim(q.USUARIO) AS usuario, nullif(trim(q.OS), '') AS os,
+         {DT('q.ABE')} AS dt_abertura, {DTH('q.ABE', 'q.HABE')} AS abertura_ss,
+         {DTH('q.FECH', 'q.HFECH')} AS fechamento_ss,
+         {DTH(_s('DTLIB'), _s('HRLIB'))} AS liberacao_ss, {DTH(_s('DTTRA'), _s('HRTRA'))} AS tratamento_ss,
+         {DTH(_s('DTPRO'), _s('HRPRO'))} AS programacao_ss, nullif(trim({_s('NOMLIB')}), '') AS liberado_por,
+         try_cast({_s('POSCON', 'CAST(NULL AS DOUBLE)')} AS DOUBLE) AS hodometro_informado,
+         trim(q.DESCR) AS descricao
+  FROM {B}.mnt_solicitacoes q
+  LEFT JOIN {_BENS} b ON b.COD = trim(q.BEM)
+), r AS (
+  SELECT cod_filial, ss,
+         lag(abertura_ss) OVER (PARTITION BY bem, cod_servico ORDER BY abertura_ss, ss) AS ss_anterior
+  FROM s WHERE cod_status <> 'C' AND bem <> ''
+)
+SELECT s.*,
+       CASE WHEN s.os IS NOT NULL THEN 'Gerou OS'
+            WHEN s.cod_status = 'C' THEN 'Cancelada'
+            WHEN s.cod_status = 'E' THEN 'Encerrada sem OS'
+            ELSE 'Em andamento (sem OS)' END AS destino,
+       o.abertura_os, o.terminada AS os_terminada, o.classe_manutencao AS classe_os, o.custo AS custo_os,
+       round((unix_timestamp(o.abertura_os) - unix_timestamp(s.abertura_ss)) / 3600, 1) AS horas_ate_os,
+       -- linha do tempo (campos nao obrigatorios: so mede quando as duas pontas estao preenchidas e em ordem)
+       CASE WHEN s.liberacao_ss >= s.abertura_ss
+            THEN round((unix_timestamp(s.liberacao_ss) - unix_timestamp(s.abertura_ss)) / 3600, 1) END AS horas_abertura_liberacao,
+       CASE WHEN s.tratamento_ss >= s.liberacao_ss
+            THEN round((unix_timestamp(s.tratamento_ss) - unix_timestamp(s.liberacao_ss)) / 3600, 1) END AS horas_liberacao_tratamento,
+       CASE WHEN s.fechamento_ss >= s.tratamento_ss
+            THEN round((unix_timestamp(s.fechamento_ss) - unix_timestamp(s.tratamento_ss)) / 3600, 1) END AS horas_tratamento_fechamento,
+       round((unix_timestamp(coalesce(s.fechamento_ss, CASE WHEN s.pendente THEN current_timestamp() END))
+              - unix_timestamp(s.abertura_ss)) / 3600, 1) AS horas_ate_fechamento,
+       CASE WHEN s.pendente THEN datediff(current_date(), s.dt_abertura) END AS idade_dias,
+       CASE WHEN NOT s.pendente THEN NULL
+            WHEN datediff(current_date(), s.dt_abertura) <= 2 THEN '1. 0-2 dias'
+            WHEN datediff(current_date(), s.dt_abertura) <= 7 THEN '2. 3-7 dias'
+            WHEN datediff(current_date(), s.dt_abertura) <= 15 THEN '3. 8-15 dias'
+            ELSE '4. +15 dias' END AS faixa_idade,
+       coalesce(datediff(s.abertura_ss, r.ss_anterior) <= 30, false) AS reincidente_30d
+FROM s
+LEFT JOIN r ON r.cod_filial = s.cod_filial AND r.ss = s.ss
+LEFT JOIN {G}.vw_mnt_os o ON o.cod_filial = s.cod_filial AND o.OS = s.os
+""")
+
+# Compras das pecas das OS: um item de SC gerado pela OS (C1_OP = OS + 'OS001') -> pedido -> NF.
+# status_compra (do item): onde a peca esta parada. Etapas em dias: OS -> SC -> pedido -> NF.
+# espera_dias: emissao da SC ate a ultima NF (recebido) ou ate hoje (pendente). atraso_dias: alem da entrega prevista do pedido.
+# A SC e ligada a OS pela filial; se a SC1 for compartilhada (filial vazia ou parcial), pelo prefixo da filial.
+if _tem_cos:
+    view("vw_mnt_compras_os", f"""
+WITH c AS (
+  SELECT trim(FIL) AS fil_sc, trim(OS) AS os, trim(SC) AS sc, trim(ITEM) AS item_sc, trim(PROD) AS produto,
+         trim(DESCR) AS descricao, trim(UM) AS um, try_cast(QUANT AS DOUBLE) AS qtd_sc, try_cast(QUJE AS DOUBLE) AS qtd_atendida_sc,
+         {DT('EMISSAO')} AS dt_sc, {DT('NECESS')} AS dt_necessidade, trim(APROV) AS aprov_sc, trim(RESIDUO) AS residuo_sc,
+         nullif(trim(PC), '') AS pedido, {DT('PEMI')} AS dt_pedido, {DT('PPRV')} AS dt_prev_entrega,
+         try_cast(PQ AS DOUBLE) AS qtd_pedido, try_cast(PQJE AS DOUBLE) AS qtd_recebida, try_cast(PBLOQ AS INT) = 1 AS pedido_bloqueado,
+         try_cast(PRES AS INT) = 1 AS pedido_residuo, trim(FORN) AS fornecedor, try_cast(VALOR AS DOUBLE) AS valor_pedido,
+         {DT('NFPRI')} AS dt_nf, {DT('NFULT')} AS dt_nf_ultima
+  FROM {B}.mnt_compras_os
+), j AS (
+  SELECT c.*, o.filial AS filial_os, o.centro_custo, o.bem, o.bem_nome, o.familia, o.placa, o.servico,
+         o.classe_manutencao, o.dt_abertura AS dt_abertura_os, o.inicio_parada, o.terminada,
+         row_number() OVER (PARTITION BY c.fil_sc, c.sc, c.item_sc
+                            ORDER BY CASE WHEN o.cod_filial = c.fil_sc THEN 0 ELSE 1 END) AS rn
+  FROM c LEFT JOIN {G}.vw_mnt_os o
+    ON o.OS = c.os AND (o.cod_filial = c.fil_sc OR (c.fil_sc <> '' AND o.cod_filial LIKE concat(c.fil_sc, '%')) OR c.fil_sc = '')
+), st AS (
+  SELECT j.*,
+         CASE WHEN residuo_sc = 'S' OR pedido_residuo THEN 'Eliminado por resíduo'
+              WHEN aprov_sc = 'R' THEN 'SC rejeitada'
+              WHEN pedido IS NOT NULL AND coalesce(qtd_recebida, 0) >= coalesce(qtd_pedido, 0) AND dt_nf IS NOT NULL THEN 'Recebido'
+              WHEN pedido IS NULL AND coalesce(qtd_atendida_sc, 0) >= qtd_sc THEN 'Atendida sem pedido'
+              WHEN pedido IS NULL AND aprov_sc = 'B' THEN '1. SC aguardando aprovação'
+              WHEN pedido IS NULL THEN '2. SC aguardando pedido'
+              WHEN pedido_bloqueado THEN '3. Pedido aguardando aprovação'
+              WHEN dt_prev_entrega < current_date() THEN '5. Entrega atrasada'
+              WHEN dt_nf IS NOT NULL THEN '4. Recebido parcial'
+              ELSE '4. Aguardando entrega' END AS status_compra
+  FROM j WHERE rn = 1
+)
+SELECT coalesce(filial_os, {FIL('fil_sc')}) AS filial, coalesce(centro_custo, 'Sem centro de custo') AS centro_custo,
+       st.* EXCEPT (rn, filial_os, centro_custo, ref),
+       substr(status_compra, 1, 1) BETWEEN '1' AND '5' AS pendente,
+       CASE WHEN bem IS NULL THEN NULL
+            WHEN bem_nome LIKE concat(bem, '%') THEN bem_nome ELSE concat_ws(' - ', bem, bem_nome) END AS bem_desc,
+       datediff(dt_sc, dt_abertura_os) AS dias_os_ate_sc,
+       datediff(dt_pedido, dt_sc) AS dias_sc_ate_pedido,
+       datediff(dt_nf_ultima, dt_pedido) AS dias_pedido_ate_nf,
+       datediff(ref, dt_sc) AS espera_dias,
+       CASE WHEN dt_prev_entrega IS NOT NULL AND ref IS NOT NULL
+            THEN greatest(datediff(ref, dt_prev_entrega), 0) END AS atraso_dias
+FROM (SELECT st.*,
+             -- referencia da espera: ultima NF (recebido) ou hoje (pendente); eliminado/rejeitado nao conta
+             CASE WHEN status_compra = 'Recebido' THEN dt_nf_ultima
+                  WHEN substr(status_compra, 1, 1) BETWEEN '1' AND '5' THEN current_date() END AS ref
+      FROM st) st
+""")
+
+    # OS paradas aguardando peca: OS nao terminada com ao menos um item de compra pendente.
+    # etapa_critica: a etapa do item mais longe de chegar (1 = SC aguardando aprovacao ... 5 = entrega atrasada).
+    view("vw_mnt_os_aguardando_peca", f"""
+SELECT filial, centro_custo, os, bem, bem_desc, placa, familia, servico, classe_manutencao, dt_abertura_os,
+       datediff(current_date(), coalesce(CAST(inicio_parada AS DATE), dt_abertura_os)) AS dias_parada,
+       count(*) AS itens_pendentes, min(dt_sc) AS primeira_sc, max(espera_dias) AS maior_espera_dias,
+       max(atraso_dias) AS maior_atraso_dias, sum(coalesce(valor_pedido, 0)) AS valor_pendente,
+       min(status_compra) AS etapa_critica,
+       concat_ws(', ', slice(array_distinct(collect_list(fornecedor)), 1, 3)) AS fornecedores,
+       concat_ws(' | ', slice(collect_list(descricao), 1, 5)) AS pecas
+FROM {G}.vw_mnt_compras_os
+WHERE pendente AND terminada = false
+GROUP BY filial, centro_custo, os, bem, bem_desc, placa, familia, servico, classe_manutencao, dt_abertura_os, inicio_parada
 """)
 
 # COMMAND ----------

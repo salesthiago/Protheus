@@ -593,9 +593,12 @@ salvar("Compras")
 
 # ================================================================= FROTA
 # Filtros: filial, centro de custo e periodo (padrao: ano corrente).
-# Custo da frota = pecas + pneus + servicos de terceiros (OS, pela abertura) + combustivel (abastecimentos, pela
-# data do abastecimento), da view vw_mnt_custos. Custo por dia = custo / dias do periodo (ate hoje).
+# Custo da frota = pecas + pneus + servicos de terceiros + mao de obra propria (OS, pela abertura) + combustivel
+# (abastecimentos, pela data do abastecimento), da view vw_mnt_custos. Custo por dia = custo / dias do periodo (ate hoje).
+# Paginas: Frota (custo), Oficina (preventiva x corretiva, downtime), Solicitacoes de servico (TQB) e
+# Pecas e compras das OS (SC -> pedido -> NF). Fila/pendencias = posicao atual: filtram filial e CC, nao o periodo.
 _VOS, _VKM, _VAT, _VCU = f"{G}.vw_mnt_os", f"{G}.vw_mnt_km_mes", f"{G}.vw_mnt_os_atipicas", f"{G}.vw_mnt_custos"
+_VSS, _VCO, _VAP = f"{G}.vw_mnt_ss", f"{G}.vw_mnt_compras_os", f"{G}.vw_mnt_os_aguardando_peca"
 F_OS = f"{F_FIL} AND {F_CC} AND {F_PER('dt_abertura')}"
 F_CU = f"{F_FIL} AND {F_CC} AND {F_PER('data')}"
 TOP_BENS = 50
@@ -606,6 +609,14 @@ _BEM_DESC = "CASE WHEN bem_nome LIKE concat(bem, '%') THEN bem_nome ELSE concat_
 
 def ds_mnt(nome, titulo, sql, views):
     return ds_sql(nome, titulo, sql, views, datas=ANO, cc=True)
+
+
+def ds_mnt_atual(nome, titulo, sql, views):
+    """Posicao atual (fila, pendencias): so filial e centro de custo, sem periodo."""
+    return ds_sql(nome, titulo, sql, views, datas=False, cc=True)
+
+
+F_FC = f"{F_FIL} AND {F_CC}"
 
 
 def _sql_bens(top):
@@ -632,13 +643,13 @@ WITH c AS (SELECT * FROM {_VCU} WHERE {F_CU})
 SELECT (SELECT count(*) FROM {_VOS} WHERE {F_OS}) AS os_periodo,
        (SELECT count_if(NOT terminada) FROM {_VOS} WHERE {F_OS}) AS os_abertas,
        sum(valor) AS custo_total, try_divide(sum(valor), {_DIAS}) AS custo_dia,
-       sum(CASE WHEN origem IN ('Peças', 'Serviços de terceiros') THEN valor ELSE 0 END) AS custo_manutencao,
+       sum(CASE WHEN origem IN ('Peças', 'Serviços de terceiros', 'Mão de obra própria') THEN valor ELSE 0 END) AS custo_manutencao,
        sum(CASE WHEN origem = 'Pneus' THEN valor ELSE 0 END) AS custo_pneus,
        sum(CASE WHEN origem = 'Combustível' THEN valor ELSE 0 END) AS custo_combustivel,
        count(DISTINCT bem) AS bens_com_custo
 FROM c""", [_VOS, _VCU])
 d_mmes = ds_mnt("mnt_mes", "Frota - OS por mês", f"""
-SELECT date_trunc('MONTH', dt_abertura) AS mes, tipo_manutencao, count(*) AS qtd_os
+SELECT date_trunc('MONTH', dt_abertura) AS mes, classe_manutencao, count(*) AS qtd_os
 FROM {_VOS} WHERE {F_OS} GROUP BY 1, 2 ORDER BY 1""", [_VOS])
 d_mcmes = ds_mnt("mnt_custo_mes", "Frota - custo por mês e origem", f"""
 SELECT date_trunc('MONTH', data) AS mes, origem, sum(valor) AS custo
@@ -664,17 +675,17 @@ FROM d JOIN r ON r.bem = d.bem WHERE r.ranking <= {TOP_BENS}
 ORDER BY r.ranking, d.data, d.documento""", [_VCU])
 d_matp = ds_mnt("mnt_atip", "Frota - OS atípicas", f"""
 SELECT * FROM {_VAT} WHERE {F_OS} ORDER BY z_score DESC LIMIT 100""", [_VAT])
-d_mccs = ds_ccs("mnt_ccs", [_VOS, _VCU])
+d_mccs = ds_ccs("mnt_ccs", [_VOS, _VCU, _VSS, _VCO])
 
 pagina("Frota", [
     (2, [(texto(f"""## Custo da frota
-**Custo da frota** = peças + pneus + serviços de terceiros das OS + combustível dos abastecimentos. **Custo/dia** = custo ÷ dias do período (contados até hoje).
+**Custo da frota** = peças + pneus + serviços de terceiros + mão de obra própria das OS + combustível dos abastecimentos. **Custo/dia** = custo ÷ dias do período (contados até hoje).
 **Detalhamento:** clique numa barra do ranking **{TOP_BENS} bens com maior custo** (ou escolha no filtro *Bem*) e a composição, a evolução mensal e a tabela de lançamentos mostram só aquele bem. Clique de novo para limpar.
 **OS atípicas:** custo mais de 3 desvios-padrão acima da média do mesmo serviço (z-score > 3). **Filtros:** o período vale para a abertura da OS e a data do abastecimento; o centro de custo é o da OS / do abastecimento."""), 6)]),
     filtros(d_mccs, "Período de", "Período até"),
     (3, [(contador(d_mkpi, "custo_total", "Custo total da frota", BRL), 1),
          (contador(d_mkpi, "custo_dia", "Custo por dia", BRL), 1),
-         (contador(d_mkpi, "custo_manutencao", "Manutenção (peças + terceiros)", BRL), 1),
+         (contador(d_mkpi, "custo_manutencao", "Manutenção (peças + terceiros + MO)", BRL), 1),
          (contador(d_mkpi, "custo_pneus", "Pneus", BRL), 1),
          (contador(d_mkpi, "custo_combustivel", "Combustível", BRL), 1),
          (contador(d_mkpi, "os_abertas", "OS não terminadas", NUM), 1)]),
@@ -702,8 +713,8 @@ pagina("Frota", [
                                                    ("custo_por_km", "R$/km")]), 6)]),
     (7, [(grafico("line", d_mcmes, "Custo da frota por mês e origem", ("mes", "Mês"), ("custo", "Custo"),
                   cor=("origem", "Origem"), fmt_y=BRL, tipo_x="temporal"), 3),
-         (grafico("bar", d_mmes, "OS por mês e tipo de manutenção", ("mes", "Mês"), ("qtd_os", "OS"),
-                  cor=("tipo_manutencao", "Tipo"), tipo_x="temporal"), 3)]),
+         (grafico("bar", d_mmes, "OS por mês: preventiva x corretiva", ("mes", "Mês"), ("qtd_os", "OS"),
+                  cor=("classe_manutencao", "Classe"), tipo_x="temporal"), 3)]),
     (7, [(grafico("bar", d_mfam, "Custo por família de bem (top 15)", ("familia", "Família"), ("custo", "Custo"),
                   cor=("origem", "Origem"), horizontal=True, fmt_y=BRL), 3),
          (grafico("bar", d_mcc, "Custo por centro de custo (top 15)", ("centro_custo", "Centro de custo"), ("custo", "Custo"),
@@ -711,6 +722,234 @@ pagina("Frota", [
     (8, [(tabela(d_matp, "OS com custo atípico (z-score > 3)", [("filial", "Filial"), ("OS", "OS"), ("bem_nome", "Bem"), ("servico", "Serviço"),
                                                                ("centro_custo", "Centro de custo"), ("custo", "Custo"),
                                                                ("media_servico", "Média do serviço"), ("z_score", "z")]), 6)]),
+])
+# ---------------------------------------------------------------- Oficina: preventiva x corretiva e downtime
+# downtime_horas: parada real do bem (OS aberta: ate agora). Classe: OS com plano = preventiva; sem plano = corretiva.
+d_okpi = ds_mnt("mnt_of_kpi", "Oficina - KPIs", f"""
+SELECT count(*) AS os_periodo,
+       try_divide(count_if(classe_manutencao = 'Preventiva'), count_if(classe_manutencao IN ('Preventiva', 'Corretiva'))) AS pct_preventiva,
+       sum(CASE WHEN classe_manutencao = 'Corretiva' THEN custo ELSE 0 END) AS custo_corretiva,
+       sum(coalesce(custo_mo, 0)) AS custo_mo,
+       percentile_approx(CASE WHEN terminada THEN downtime_horas END, 0.5) AS downtime_mediano,
+       sum(CASE WHEN terminada THEN downtime_horas END) AS downtime_total
+FROM {_VOS} WHERE {F_OS}""", [_VOS])
+d_okpi2 = ds_mnt_atual("mnt_of_kpi_atual", "Oficina - posição atual", f"""
+SELECT (SELECT count(*) FROM {_VOS} WHERE {F_FC} AND NOT terminada) AS os_abertas,
+       (SELECT count(*) FROM {_VAP} WHERE {F_FC}) AS os_aguardando_peca""", [_VOS, _VAP])
+d_ocl = ds_mnt("mnt_of_classe", "Oficina - classe por mês", f"""
+SELECT date_trunc('MONTH', dt_abertura) AS mes, classe_manutencao, count(*) AS qtd_os, sum(custo) AS custo,
+       sum(CASE WHEN terminada THEN downtime_horas END) AS downtime_horas
+FROM {_VOS} WHERE {F_OS} GROUP BY 1, 2 ORDER BY 1""", [_VOS])
+d_odbem = ds_mnt("mnt_of_down_bem", "Oficina - downtime por bem", f"""
+SELECT {_BEM_DESC} AS bem_desc, max(familia) AS familia, max(modelo) AS modelo, count(*) AS qtd_os,
+       count_if(classe_manutencao = 'Corretiva') AS corretivas,
+       sum(downtime_horas) AS downtime_horas, try_divide(sum(downtime_horas), 24) AS downtime_dias,
+       percentile_approx(downtime_horas, 0.5) AS downtime_mediano, sum(custo) AS custo
+FROM {_VOS} WHERE {F_OS} GROUP BY bem, bem_nome ORDER BY downtime_horas DESC NULLS LAST LIMIT 30""", [_VOS])
+d_odfam = ds_mnt("mnt_of_down_fam", "Oficina - downtime por família", f"""
+SELECT coalesce(familia, 'Sem familia') AS familia, classe_manutencao, sum(downtime_horas) AS downtime_horas,
+       count(*) AS qtd_os
+FROM {_VOS} WHERE {F_OS} GROUP BY 1, 2""", [_VOS])
+d_oab = ds_mnt_atual("mnt_of_abertas", "Oficina - OS abertas", f"""
+SELECT o.filial, o.centro_custo, o.OS, CASE WHEN o.bem_nome LIKE concat(o.bem, '%') THEN o.bem_nome
+            ELSE concat_ws(' - ', o.bem, o.bem_nome) END AS bem_desc,
+       o.placa, o.servico, o.classe_manutencao, o.dt_abertura, o.downtime_horas,
+       round(o.downtime_horas / 24, 1) AS dias_parado, o.ss,
+       CASE WHEN a.os IS NOT NULL THEN concat('Sim - ', a.etapa_critica) ELSE 'Não' END AS aguardando_peca
+FROM {_VOS} o LEFT JOIN {_VAP} a ON a.os = o.OS AND a.filial = o.filial
+WHERE (:filial = 'Todas' OR o.filial = :filial) AND (:centro_custo = 'Todos' OR o.centro_custo = :centro_custo)
+  AND NOT o.terminada
+ORDER BY o.downtime_horas DESC NULLS LAST LIMIT 300""", [_VOS, _VAP])
+
+pagina("Oficina", [
+    (2, [(texto("""## Oficina: preventiva x corretiva e tempo parado
+**Preventiva** = OS gerada por plano de manutenção; **corretiva** = OS sem plano (plano 000000). Muita corretiva indica falha no plano preventivo, uso severo ou peça de baixa durabilidade.
+**Downtime** = horas do início da parada real do bem (ou do início da manutenção) até o fim da parada; OS ainda aberta conta até agora. Os totais e a mediana usam só OS terminadas.
+**OS abertas** e **aguardando peça** são a posição atual (não dependem do período)."""), 6)]),
+    filtros(d_mccs, "Abertura da OS de", "Abertura da OS até"),
+    (3, [(contador(d_okpi, "pct_preventiva", "% preventiva", PCT), 1),
+         (contador(d_okpi, "custo_corretiva", "Custo das corretivas", BRL), 1),
+         (contador(d_okpi, "custo_mo", "Mão de obra própria", BRL), 1),
+         (contador(d_okpi, "downtime_mediano", "Downtime mediano (h/OS)", NUM), 1),
+         (contador(d_okpi2, "os_abertas", "OS abertas (agora)", NUM), 1),
+         (contador(d_okpi2, "os_aguardando_peca", "OS aguardando peça (agora)", NUM), 1)]),
+    (7, [(grafico("bar", d_ocl, "OS por mês: preventiva x corretiva", ("mes", "Mês"), ("qtd_os", "OS"),
+                  cor=("classe_manutencao", "Classe"), tipo_x="temporal"), 3),
+         (grafico("bar", d_ocl, "Custo por mês: preventiva x corretiva", ("mes", "Mês"), ("custo", "Custo"),
+                  cor=("classe_manutencao", "Classe"), tipo_x="temporal", fmt_y=BRL), 3)]),
+    (8, [(grafico("bar", d_odbem, "Bens com mais horas paradas (top 30)", ("bem_desc", "Bem"),
+                  ("downtime_horas", "Horas paradas"), horizontal=True, fmt_y=NUM), 3),
+         (grafico("bar", d_odfam, "Horas paradas por família e classe", ("familia", "Família"),
+                  ("downtime_horas", "Horas paradas"), cor=("classe_manutencao", "Classe"), horizontal=True, fmt_y=NUM), 3)]),
+    (8, [(tabela(d_odbem, "Downtime por bem", [("bem_desc", "Bem"), ("familia", "Família"), ("modelo", "Modelo"),
+                                                ("qtd_os", "OS"), ("corretivas", "Corretivas"),
+                                                ("downtime_horas", "Horas paradas"), ("downtime_dias", "Dias parados"),
+                                                ("downtime_mediano", "Mediana h/OS"), ("custo", "Custo")],
+                 descricao="Um conserto barato que deixa o veículo parado muitos dias pode custar mais que o reparo"), 6)]),
+    (8, [(tabela(d_oab, "OS abertas agora (mais tempo paradas primeiro)",
+                 [("OS", "OS"), ("bem_desc", "Bem"), ("placa", "Placa"), ("servico", "Serviço"),
+                  ("classe_manutencao", "Classe"), ("dt_abertura", "Abertura"), ("dias_parado", "Dias parado"),
+                  ("aguardando_peca", "Aguardando peça"), ("ss", "SS"), ("filial", "Filial"),
+                  ("centro_custo", "Centro de custo")]), 6)]),
+])
+
+# ---------------------------------------------------------------- Solicitacoes de servico (TQB)
+# Periodo = abertura da SS. Fila (pendentes) = posicao atual. Reincidente = outra SS do mesmo bem e tipo de
+# servico nos 30 dias anteriores. Origem: checklist do eOpera (SS automatica) ou manual.
+F_SS = f"{F_FIL} AND {F_CC} AND {F_PER('dt_abertura')}"
+d_skpi = ds_mnt("mnt_ss_kpi", "SS - KPIs", f"""
+SELECT count(*) AS ss_periodo,
+       try_divide(count_if(destino = 'Gerou OS'), count_if(destino <> 'Cancelada')) AS pct_gerou_os,
+       try_divide(count_if(origem_ss = 'Checklist eOpera'), count(*)) AS pct_checklist,
+       percentile_approx(horas_ate_os, 0.5) AS horas_ate_os_mediana,
+       try_divide(count_if(reincidente_30d), count_if(destino <> 'Cancelada')) AS pct_reincidente
+FROM {_VSS} WHERE {F_SS}""", [_VSS])
+d_skpi2 = ds_mnt_atual("mnt_ss_kpi_atual", "SS - fila atual", f"""
+SELECT count(*) AS ss_pendentes, count_if(faixa_idade = '4. +15 dias') AS ss_mais_15d
+FROM {_VSS} WHERE {F_FC} AND pendente""", [_VSS])
+d_sfila = ds_mnt_atual("mnt_ss_fila", "SS - fila por status e idade", f"""
+SELECT status, faixa_idade, count(*) AS qtd FROM {_VSS} WHERE {F_FC} AND pendente GROUP BY 1, 2""", [_VSS])
+d_smes = ds_mnt("mnt_ss_mes", "SS - por mês e origem", f"""
+SELECT date_trunc('MONTH', dt_abertura) AS mes, origem_ss, count(*) AS qtd,
+       percentile_approx(horas_ate_os, 0.5) AS horas_ate_os
+FROM {_VSS} WHERE {F_SS} GROUP BY 1, 2 ORDER BY 1""", [_VSS])
+d_sdest = ds_mnt("mnt_ss_destino", "SS - destino", f"""
+SELECT destino, origem_ss, count(*) AS qtd FROM {_VSS} WHERE {F_SS} GROUP BY 1, 2""", [_VSS])
+d_stipo = ds_mnt("mnt_ss_tipo", "SS - tipos de serviço", f"""
+WITH t AS (SELECT tipo_servico, count(*) AS qtd, count_if(reincidente_30d) AS reincidentes,
+                  percentile_approx(horas_ate_os, 0.5) AS horas_ate_os
+           FROM {_VSS} WHERE {F_SS} AND destino <> 'Cancelada' GROUP BY 1)
+SELECT * FROM t ORDER BY qtd DESC LIMIT 20""", [_VSS])
+# linha do tempo da SS: mediana de cada etapa e % de SS com a etapa preenchida (os campos nao sao obrigatorios)
+d_slinha = ds_mnt("mnt_ss_linha", "SS - linha do tempo", f"""
+WITH s AS (SELECT * FROM {_VSS} WHERE {F_SS} AND destino <> 'Cancelada')
+SELECT '1. Abertura → liberação' AS etapa, percentile_approx(horas_abertura_liberacao, 0.5) AS horas_mediana,
+       percentile_approx(horas_abertura_liberacao, 0.9) AS horas_p90,
+       try_divide(count(horas_abertura_liberacao), count(*)) AS pct_preenchido FROM s
+UNION ALL SELECT '2. Liberação → tratando', percentile_approx(horas_liberacao_tratamento, 0.5),
+       percentile_approx(horas_liberacao_tratamento, 0.9), try_divide(count(horas_liberacao_tratamento), count(*)) FROM s
+UNION ALL SELECT '3. Tratando → encerramento', percentile_approx(horas_tratamento_fechamento, 0.5),
+       percentile_approx(horas_tratamento_fechamento, 0.9), try_divide(count(horas_tratamento_fechamento), count(*)) FROM s
+UNION ALL SELECT '4. Abertura → OS gerada', percentile_approx(horas_ate_os, 0.5),
+       percentile_approx(horas_ate_os, 0.9), try_divide(count(horas_ate_os), count(*)) FROM s
+ORDER BY 1""", [_VSS])
+d_sreinc = ds_mnt("mnt_ss_reinc", "SS - reincidentes", f"""
+SELECT filial, ss, dt_abertura, CASE WHEN bem_nome LIKE concat(bem, '%') THEN bem_nome
+            ELSE concat_ws(' - ', bem, bem_nome) END AS bem_desc, placa, tipo_servico, status, os, origem_ss, descricao
+FROM {_VSS} WHERE {F_SS} AND reincidente_30d ORDER BY bem_desc, dt_abertura LIMIT 500""", [_VSS])
+d_spend = ds_mnt_atual("mnt_ss_pend", "SS - pendentes", f"""
+SELECT filial, centro_custo, ss, dt_abertura, idade_dias, status, prioridade, origem_ss,
+       CASE WHEN bem_nome LIKE concat(bem, '%') THEN bem_nome ELSE concat_ws(' - ', bem, bem_nome) END AS bem_desc,
+       placa, tipo_servico, os, descricao
+FROM {_VSS} WHERE {F_FC} AND pendente ORDER BY idade_dias DESC LIMIT 500""", [_VSS])
+
+pagina("Solicitações de serviço", [
+    (2, [(texto("""## Solicitações de serviço (SS)
+A SS registra **quando o problema foi relatado**, antes da OS. Parte delas vem do **checklist do eOpera** (aberta automaticamente quando o motorista aponta um problema).
+**Destino:** gerou OS, encerrada sem OS (atendimento simples ou improcedente) ou cancelada. **Horas até a OS:** da abertura da SS à abertura da OS gerada.
+**Reincidente:** outra SS do mesmo bem e mesmo tipo de serviço nos 30 dias anteriores - o problema voltou. **Fila** (pendentes: aguardando análise, liberada, tratando, programado) é a posição atual."""), 6)]),
+    filtros(d_mccs, "Abertura da SS de", "Abertura da SS até"),
+    (3, [(contador(d_skpi, "ss_periodo", "SS no período", NUM), 1),
+         (contador(d_skpi, "pct_gerou_os", "% que gerou OS", PCT), 1),
+         (contador(d_skpi, "pct_checklist", "% vindas do checklist", PCT), 1),
+         (contador(d_skpi, "horas_ate_os_mediana", "Horas até a OS (mediana)", NUM), 1),
+         (contador(d_skpi, "pct_reincidente", "% reincidentes (30 dias)", PCT), 1),
+         (contador(d_skpi2, "ss_pendentes", "SS na fila (agora)", NUM), 1)]),
+    (7, [(grafico("bar", d_sfila, "Fila atual: status x tempo em aberto", ("status", "Status"), ("qtd", "SS"),
+                  cor=("faixa_idade", "Em aberto há"), horizontal=True), 3),
+         (grafico("bar", d_smes, "SS por mês e origem", ("mes", "Mês"), ("qtd", "SS"),
+                  cor=("origem_ss", "Origem"), tipo_x="temporal"), 3)]),
+    (7, [(grafico("bar", d_sdest, "Destino das SS", ("destino", "Destino"), ("qtd", "SS"),
+                  cor=("origem_ss", "Origem"), horizontal=True), 3),
+         (grafico("bar", d_stipo, "Tipos de serviço mais solicitados (top 20)", ("tipo_servico", "Tipo de serviço"),
+                  ("qtd", "SS"), horizontal=True), 3)]),
+    (6, [(grafico("bar", d_slinha, "Linha do tempo da SS: horas por etapa (mediana)", ("etapa", "Etapa"),
+                  ("horas_mediana", "Horas (mediana)"), horizontal=True, fmt_y=NUM), 3),
+         (tabela(d_slinha, "Linha do tempo: mediana, P90 e preenchimento",
+                 [("etapa", "Etapa"), ("horas_mediana", "Mediana (h)"), ("horas_p90", "P90 (h)"),
+                  ("pct_preenchido", "% das SS com a etapa registrada")],
+                 descricao="Datas de liberação e tratamento não são obrigatórias: % baixo = etapa pouco registrada"), 3)]),
+    (8, [(tabela(d_spend, "Fila de SS pendentes (mais antigas primeiro)",
+                 [("ss", "SS"), ("dt_abertura", "Abertura"), ("idade_dias", "Dias em aberto"), ("status", "Status"),
+                  ("prioridade", "Prioridade"), ("bem_desc", "Bem"), ("placa", "Placa"), ("tipo_servico", "Tipo de serviço"),
+                  ("origem_ss", "Origem"), ("os", "OS"), ("descricao", "Descrição"), ("filial", "Filial")]), 6)]),
+    (8, [(tabela(d_sreinc, "SS reincidentes: o mesmo problema voltou em até 30 dias",
+                 [("bem_desc", "Bem"), ("placa", "Placa"), ("tipo_servico", "Tipo de serviço"), ("ss", "SS"),
+                  ("dt_abertura", "Abertura"), ("status", "Status"), ("os", "OS"), ("origem_ss", "Origem"),
+                  ("descricao", "Descrição")],
+                 descricao="Retrabalho: a correção anterior não resolveu, ou a peça tem baixa durabilidade"), 6)]),
+])
+
+# ---------------------------------------------------------------- Pecas e compras das OS
+# Item de SC gerado pela OS (C1_OP = OS + 'OS001') -> pedido -> NF. Lead time: periodo = emissao da SC, so itens
+# recebidos. OS aguardando peca = OS nao terminada com item de compra pendente (posicao atual).
+F_CO = f"{F_FIL} AND {F_CC} AND {F_PER('dt_sc')}"
+d_ckpi = ds_mnt_atual("mnt_co_kpi_atual", "Compras OS - pendências", f"""
+SELECT (SELECT count(*) FROM {_VAP} WHERE {F_FC}) AS os_aguardando,
+       (SELECT percentile_approx(dias_parada, 0.5) FROM {_VAP} WHERE {F_FC}) AS dias_parada_mediana,
+       count(*) AS itens_pendentes, sum(coalesce(valor_pedido, 0)) AS valor_pendente,
+       count_if(status_compra = '5. Entrega atrasada') AS itens_atrasados
+FROM {_VCO} WHERE {F_FC} AND pendente""", [_VCO, _VAP])
+d_ckpi2 = ds_mnt("mnt_co_kpi", "Compras OS - lead time", f"""
+SELECT count(*) AS itens_recebidos,
+       percentile_approx(espera_dias, 0.5) AS espera_mediana, percentile_approx(espera_dias, 0.9) AS espera_p90,
+       try_divide(count_if(atraso_dias > 0), count_if(dt_prev_entrega IS NOT NULL)) AS pct_atraso
+FROM {_VCO} WHERE {F_CO} AND status_compra = 'Recebido'""", [_VCO])
+d_cst = ds_mnt_atual("mnt_co_status", "Compras OS - itens pendentes por etapa", f"""
+SELECT status_compra, count(*) AS itens, count(DISTINCT os) AS qtd_os, sum(coalesce(valor_pedido, 0)) AS valor
+FROM {_VCO} WHERE {F_FC} AND pendente GROUP BY 1 ORDER BY 1""", [_VCO])
+d_cetapa = ds_mnt("mnt_co_etapas", "Compras OS - dias por etapa e mês", f"""
+WITH r AS (SELECT date_trunc('MONTH', dt_sc) AS mes, dias_os_ate_sc, dias_sc_ate_pedido, dias_pedido_ate_nf
+           FROM {_VCO} WHERE {F_CO} AND status_compra = 'Recebido')
+SELECT mes, '1. OS → SC' AS etapa, percentile_approx(greatest(dias_os_ate_sc, 0), 0.5) AS dias FROM r GROUP BY 1
+UNION ALL SELECT mes, '2. SC → pedido', percentile_approx(dias_sc_ate_pedido, 0.5) FROM r GROUP BY 1
+UNION ALL SELECT mes, '3. Pedido → NF', percentile_approx(dias_pedido_ate_nf, 0.5) FROM r GROUP BY 1
+ORDER BY 1, 2""", [_VCO])
+d_cforn = ds_mnt("mnt_co_forn", "Compras OS - fornecedores", f"""
+SELECT coalesce(fornecedor, 'Sem fornecedor') AS fornecedor, count(*) AS itens,
+       percentile_approx(dias_pedido_ate_nf, 0.5) AS dias_pedido_nf, avg(atraso_dias) AS atraso_medio,
+       try_divide(count_if(atraso_dias > 0), count_if(dt_prev_entrega IS NOT NULL)) AS pct_atraso
+FROM {_VCO} WHERE {F_CO} AND status_compra = 'Recebido' GROUP BY 1 HAVING count(*) >= 3
+ORDER BY dias_pedido_nf DESC LIMIT 20""", [_VCO])
+d_cap = ds_mnt_atual("mnt_co_os_aguardando", "Compras OS - OS aguardando peça", f"""
+SELECT * FROM {_VAP} WHERE {F_FC} ORDER BY dias_parada DESC LIMIT 300""", [_VAP])
+d_citens = ds_mnt_atual("mnt_co_itens", "Compras OS - itens pendentes", f"""
+SELECT filial, centro_custo, os, bem_desc, placa, sc, item_sc, produto, descricao, qtd_sc, um, dt_sc, pedido,
+       dt_pedido, dt_prev_entrega, fornecedor, valor_pedido, status_compra, espera_dias, atraso_dias, terminada
+FROM {_VCO} WHERE {F_FC} AND pendente ORDER BY espera_dias DESC LIMIT 500""", [_VCO])
+
+pagina("Peças e compras das OS", [
+    (2, [(texto("""## Peças: tempo de compra e OS paradas aguardando peça
+Cada peça pedida pela OS gera um item de **solicitação de compra** (SC) ligado à OS. O caminho medido é **OS → SC → pedido → nota fiscal**.
+**Espera da peça** = da emissão da SC até a última NF de entrada (itens recebidos; o período é a emissão da SC). **Atraso** = dias além da entrega prevista no pedido.
+**OS aguardando peça** = OS não terminada com pelo menos um item ainda pendente; **etapa crítica** = a etapa do item mais longe de chegar. Pendências são a posição atual."""), 6)]),
+    filtros(d_mccs, "Emissão da SC de", "Emissão da SC até"),
+    (3, [(contador(d_ckpi, "os_aguardando", "OS paradas aguardando peça", NUM), 1),
+         (contador(d_ckpi, "dias_parada_mediana", "Dias parados (mediana)", NUM), 1),
+         (contador(d_ckpi, "itens_pendentes", "Itens de compra pendentes", NUM), 1),
+         (contador(d_ckpi, "itens_atrasados", "Itens com entrega atrasada", NUM), 1),
+         (contador(d_ckpi2, "espera_mediana", "Espera da peça (mediana, dias)", NUM), 1),
+         (contador(d_ckpi2, "espera_p90", "Espera da peça (P90, dias)", NUM), 1)]),
+    (7, [(grafico("bar", d_cst, "Itens pendentes por etapa (agora)", ("status_compra", "Etapa"), ("itens", "Itens"),
+                  horizontal=True, descricao="Onde a peça está parada: aprovação da SC, cotação/pedido, aprovação do pedido ou entrega"), 3),
+         (grafico("bar", d_cetapa, "Dias por etapa (mediana, itens recebidos)", ("mes", "Mês da SC"), ("dias", "Dias"),
+                  cor=("etapa", "Etapa"), tipo_x="temporal"), 3)]),
+    (9, [(tabela(d_cap, "OS paradas aguardando peça (mais tempo paradas primeiro)",
+                 [("os", "OS"), ("bem_desc", "Bem"), ("placa", "Placa"), ("servico", "Serviço"),
+                  ("classe_manutencao", "Classe"), ("dt_abertura_os", "Abertura da OS"), ("dias_parada", "Dias parada"),
+                  ("itens_pendentes", "Itens pendentes"), ("etapa_critica", "Etapa crítica"),
+                  ("maior_espera_dias", "Maior espera (dias)"), ("maior_atraso_dias", "Maior atraso (dias)"),
+                  ("valor_pendente", "Valor pendente"), ("fornecedores", "Fornecedores"), ("pecas", "Peças"),
+                  ("filial", "Filial")]), 6)]),
+    (8, [(tabela(d_citens, "Itens de compra pendentes das OS",
+                 [("os", "OS"), ("bem_desc", "Bem"), ("sc", "SC"), ("descricao", "Peça"), ("qtd_sc", "Qtd"),
+                  ("dt_sc", "Emissão SC"), ("pedido", "Pedido"), ("dt_pedido", "Emissão pedido"),
+                  ("dt_prev_entrega", "Entrega prevista"), ("fornecedor", "Fornecedor"), ("status_compra", "Etapa"),
+                  ("espera_dias", "Espera (dias)"), ("atraso_dias", "Atraso (dias)"), ("terminada", "OS terminada")],
+                 descricao="Inclui itens de OS já terminadas (peça chegou depois ou a OS foi fechada sem ela)"), 6)]),
+    (7, [(tabela(d_cforn, "Fornecedores: prazo de entrega das peças das OS (3+ itens recebidos)",
+                 [("fornecedor", "Fornecedor"), ("itens", "Itens"), ("dias_pedido_nf", "Pedido → NF (mediana, dias)"),
+                  ("atraso_medio", "Atraso médio (dias)"), ("pct_atraso", "% com atraso")]), 6)]),
 ])
 salvar("Frota")
 

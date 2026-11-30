@@ -28,6 +28,8 @@ Regras:
 Codigos de Centro de Custo (NJH_XCLVL) conhecidos:
   0102 = Aparecida de Goiania
   0121 = Trindade
+  0202 = Cidade Ocidental
+  0501 = Avare
   0606 = Paracatu
   9001 = Ituiutaba
 
@@ -171,6 +173,8 @@ Static Function xDescCC5(cCC)
 	Do Case
 		Case cCC == "0102" ; cD := "APARECIDA DE GOIANIA"
 		Case cCC == "0121" ; cD := "TRINDADE"
+		Case cCC == "0202" ; cD := "CIDADE OCIDENTAL"
+		Case cCC == "0501" ; cD := "AVARE"
 		Case cCC == "0606" ; cD := "PARACATU"
 		Case cCC == "9001" ; cD := "ITUIUTABA"
 		Otherwise          ; cD := "CENTRO DE CUSTO " + cCC

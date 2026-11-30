@@ -94,7 +94,7 @@ Static Function RepList()
 
     Local oResp    := JsonObject():New()
     Local aItens   := {}
-    Local aCCFixos := {"0102", "0121", "0606", "9001"}
+    Local aCCFixos := {"0102", "0121", "0202", "0501", "0606", "9001"}
     Local aCCVistos:= {}
     Local cAliasQ  := GetNextAlias()
     Local cNJH     := RetSqlName("NJH")
@@ -268,6 +268,8 @@ Static Function RepCCDesc(cCC)
     Do Case
     Case cCC == "0102" ; cDesc := "Aparecida de Goiania"
     Case cCC == "0121" ; cDesc := "Trindade"
+    Case cCC == "0202" ; cDesc := "Cidade Ocidental"
+    Case cCC == "0501" ; cDesc := "Avare"
     Case cCC == "0606" ; cDesc := "Paracatu"
     Case cCC == "9001" ; cDesc := "Ituiutaba"
     Otherwise          ; cDesc := "Centro de Custo " + cCC

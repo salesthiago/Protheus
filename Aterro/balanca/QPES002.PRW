@@ -36,6 +36,9 @@ o que acontece nas bases locais de cada unidade, ja que o campo so e preenchido
 na base de producao apos a sincronizacao. O Produto e opcional (consulta
 padrao SB1 via F3): se informado, filtra os tickets pelo produto; se vazio,
 o filtro e ignorado.
+Descricao do Produto (NJH_DESPRO) e Fornecedor (NJH_NOMENT) sao filtros
+opcionais por nome: busca parcial (LIKE '%texto%'), sem diferenciar
+maiusculas/minusculas (UPPER no campo e no texto digitado). Vazio = todos.
 @type User Function
 /*/
 //=============================================================================
@@ -101,6 +104,9 @@ Static Function AjustaSX1(cPerg)
 	// Numero do Ticket (NJH_CODPAV) De/Ate: vazio = sem limite
 	aAdd(aRegs, {cPerg,"11","Ticket De          ","Ticket De          ","Ticket De          ","mv_chb","C",nTTk,0,0,"G","","mv_par11","","","","",""})
 	aAdd(aRegs, {cPerg,"12","Ticket Ate         ","Ticket Ate         ","Ticket Ate         ","mv_chc","C",nTTk,0,0,"G","","mv_par12",Replicate("Z",nTTk),"","","",""})
+	// Filtros por nome (LIKE, sem diferenciar maiusculas/minusculas): vazio = todos
+	aAdd(aRegs, {cPerg,"13","Descricao Produto  ","Descricao Produto  ","Descricao Produto  ","mv_chd","C",40,0,0,"G","","mv_par13","","","","",""})
+	aAdd(aRegs, {cPerg,"14","Nome Fornecedor    ","Nome Fornecedor    ","Nome Fornecedor    ","mv_che","C",40,0,0,"G","","mv_par14","","","","",""})
 
 	DbSelectArea("SX1")
 	SX1->(DbSetOrder(1))
@@ -150,6 +156,8 @@ Static Function xMontaQryQPES002()
 	Local cStAte  := mv_par06
 	Local cProd   := xParProd()
 	Local aTk     := xParTicket()
+	Local cDesPro := xParLike("mv_par13")
+	Local cNomFor := xParLike("mv_par14")
 	Local cQuery  := ""
 
 	cQuery := "SELECT NJH.R_E_C_N_O_ NJHRECNO "
@@ -169,6 +177,14 @@ Static Function xMontaQryQPES002()
 	EndIf
 	If !Empty(aTk[2])
 		cQuery += "AND NJH.NJH_CODPAV <= '" + StrTran(aTk[2], "'", "''") + "' "
+	EndIf
+	// Descricao do Produto: busca parcial, ignorando maiusculas/minusculas
+	If !Empty(cDesPro)
+		cQuery += "AND UPPER(NJH.NJH_DESPRO) LIKE '%" + cDesPro + "%' "
+	EndIf
+	// Fornecedor (nome): busca parcial, ignorando maiusculas/minusculas
+	If !Empty(cNomFor)
+		cQuery += "AND UPPER(NJH.NJH_NOMENT) LIKE '%" + cNomFor + "%' "
 	EndIf
 	cQuery += "ORDER BY NJH.NJH_DATA, NJH.NJH_CODPAV "
 
@@ -211,6 +227,26 @@ Static Function xParTicket()
 	EndIf
 
 Return {cDe, cAte}
+
+/*/{Protheus.doc} xParLike
+Retorna o texto informado na pergunta cVar, sem espacos nas pontas, em
+MAIUSCULO e com aspas simples escapadas, pronto para uso em LIKE com
+UPPER(campo). Retorna vazio se a pergunta nao existir ou nao foi preenchida.
+@type Static Function
+@param cVar Character, nome da variavel da pergunta (ex.: "mv_par13")
+@return cTxt Character, texto tratado ou vazio
+/*/
+//=============================================================================
+Static Function xParLike(cVar)
+//=============================================================================
+	Local cTxt := ""
+
+	If Type(cVar) == "C"
+		cTxt := Upper(AllTrim(&(cVar)))
+		cTxt := StrTran(cTxt, "'", "''")
+	EndIf
+
+Return cTxt
 
 /*/{Protheus.doc} xDescStatus
 Traduz o codigo de NJH_STATUS para a descricao textual correspondente.
@@ -361,6 +397,18 @@ Static Function QP2Cabec()
 		         "CNPJ: 01.217.538/0001-15", ;
 		         "Zona Rural Trindade - Barro Branco", ;
 		         "TRINDADE / GO"}
+	Case cXclvl == "0202"
+		// Mesmo cabecalho do QPES001 de Cidade Ocidental
+		aCab := {"QUEBEC CONSTRUÇÕES E TECNOLOGIA AMBIENTAL S/A", ;
+		         "CNPJ: 26.921.551/0002-62  INSC. 104232013", ;
+		         "Área Quinhão Gleba 01C com 9 Hect. 02 - CEP 72.880-000", ;
+		         "Cidade Ocidental / GO"}
+	Case cXclvl == "0501"
+		// Mesmo cabecalho do QPES001 de Avare
+		aCab := {"Aterro Municipal", ;
+		         "CNPJ: 46.634.168/0001-50", ;
+		         "Rua Benedito Ferreira da Silva, 174 - Conjunto Habitacional", ;
+		         "Avaré - SP"}
 	Case cXclvl == "0606"
 		// Mesmo cabecalho do QPES001 de Paracatu
 		aCab := {"ATERRO SANITÁRIO MUNICIPAL DE PARACATU - MG", ;
@@ -519,6 +567,8 @@ Static Function xExpQPES002Excel()
 	Local cPeriodo  := "Periodo: "+If(Empty(mv_par03),"",DtoC(mv_par03))+" a "+If(Empty(mv_par04),"",DtoC(mv_par04))
 	Local cProd     := xParProd()
 	Local aTk       := xParTicket()
+	Local cDesPro   := xParLike("mv_par13")
+	Local cNomFor   := xParLike("mv_par14")
 	Local cTitulo   := "Reimpressao de Tickets - " + cPeriodo + " - " + cCCusto
 
 	If !Empty(cProd)
@@ -526,6 +576,12 @@ Static Function xExpQPES002Excel()
 	EndIf
 	If !Empty(aTk[1]) .Or. (!Empty(aTk[2]) .And. !("ZZZ" $ Upper(aTk[2])))
 		cTitulo += " - Ticket: " + aTk[1] + " a " + aTk[2]
+	EndIf
+	If !Empty(cDesPro)
+		cTitulo += " - Desc. Produto: " + StrTran(cDesPro, "''", "'")
+	EndIf
+	If !Empty(cNomFor)
+		cTitulo += " - Fornecedor: " + StrTran(cNomFor, "''", "'")
 	EndIf
 
 	oReport := TReport():New("QPES002", cTitulo, "QPES002", {|oReport| xImpQPES002XLS(oReport)}, "Tickets de Pesagem")

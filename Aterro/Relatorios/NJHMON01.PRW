@@ -170,6 +170,8 @@ Static Function MonCCDesc(cCC)
     Do Case
     Case cCC == "0102" ; cDesc := "Aparecida de Goiania"
     Case cCC == "0121" ; cDesc := "Trindade"
+    Case cCC == "0202" ; cDesc := "Cidade Ocidental"
+    Case cCC == "0501" ; cDesc := "Avare"
     Case cCC == "0606" ; cDesc := "Paracatu"
     Case cCC == "9001" ; cDesc := "Ituiutaba"
     Otherwise          ; cDesc := "Centro de Custo " + cCC

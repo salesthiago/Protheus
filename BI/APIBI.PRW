@@ -5,7 +5,7 @@
 API REST somente leitura para o BI (DRE online / paineis gerenciais).
 
 Cada consulta do arquivo CONSULTAS-PROTHEUS.sql (escrito para Oracle) virou um
-endpoint GET, reescrito para SQL Server. Sao 92 endpoints; GET /bi lista todos
+endpoint GET, reescrito para SQL Server. Sao 94 endpoints; GET /bi lista todos
 com os parametros aceitos.
 
 ARQUIVOS
@@ -235,6 +235,12 @@ WSRESTFUL APIBI DESCRIPTION "API BI - consultas somente leitura do Protheus" FOR
 
 	WSMETHOD GET MNT10 DESCRIPTION "Abastecimentos por bem (TQN)" ;
 		WSSYNTAX "/bi/frota/abastecimentos" PATH "/bi/frota/abastecimentos" PRODUCES APPLICATION_JSON
+
+	WSMETHOD GET MNT11 DESCRIPTION "Solicitacoes de servico (TQB)" ;
+		WSSYNTAX "/bi/frota/solicitacoes" PATH "/bi/frota/solicitacoes" PRODUCES APPLICATION_JSON
+
+	WSMETHOD GET MNT12 DESCRIPTION "Compras das pecas das OS (SC1 -> SC7 -> SD1)" ;
+		WSSYNTAX "/bi/frota/compras-os" PATH "/bi/frota/compras-os" PRODUCES APPLICATION_JSON
 
 	WSMETHOD GET EST01 DESCRIPTION "Produtos com movimento interno (SB1 x SD3)" ;
 		WSSYNTAX "/bi/estoque/produtos-movimentados" PATH "/bi/estoque/produtos-movimentados" PRODUCES APPLICATION_JSON
@@ -558,6 +564,12 @@ Return xRun(Self, "MNT09")
 WSMETHOD GET MNT10 WSSERVICE APIBI
 Return xRun(Self, "MNT10")
 
+WSMETHOD GET MNT11 WSSERVICE APIBI
+Return xRun(Self, "MNT11")
+
+WSMETHOD GET MNT12 WSSERVICE APIBI
+Return xRun(Self, "MNT12")
+
 WSMETHOD GET EST01 WSSERVICE APIBI
 Return xRun(Self, "EST01")
 
@@ -731,6 +743,8 @@ Static Function xCatalogo()
 	aAdd(aCat, {"MNT08", "/bi/frota/pecas", "Pecas aplicadas nas OS", "desde:D:-24M"})
 	aAdd(aCat, {"MNT09", "/bi/frota/precos", "Precos de referencia de pecas (SD1)", "desde:D:-24M"})
 	aAdd(aCat, {"MNT10", "/bi/frota/abastecimentos", "Abastecimentos por bem (TQN)", "desde:D:-24M"})
+	aAdd(aCat, {"MNT11", "/bi/frota/solicitacoes", "Solicitacoes de servico (TQB) abertas desde a data e as pendentes", "desde:D:-24M"})
+	aAdd(aCat, {"MNT12", "/bi/frota/compras-os", "Compras das pecas das OS: SC -> pedido -> NF, emitidas desde a data e as pendentes", "desde:D:-24M"})
 	aAdd(aCat, {"EST01", "/bi/estoque/produtos-movimentados", "Produtos com movimento interno (SB1 x SD3)", ""})
 	aAdd(aCat, {"EST02", "/bi/estoque/centros-custo", "Centros de custo (CTT)", ""})
 	aAdd(aCat, {"EST03", "/bi/estoque/tipos-movimento", "Tipos de movimento (SF5)", ""})
