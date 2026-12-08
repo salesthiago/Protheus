@@ -1826,10 +1826,10 @@
             "name": "txt_051",
             "multilineTextboxSpec": {
               "lines": [
-                "## Custo da frota",
-                "**Custo da frota** = peças + pneus + serviços de terceiros + mão de obra própria das OS + combustível dos abastecimentos. **Custo/dia** = custo ÷ dias do período (contados até hoje).",
-                "**Detalhamento:** clique numa barra do ranking **50 bens com maior custo** (ou escolha no filtro *Bem*) e a composição, a evolução mensal e a tabela de lançamentos mostram só aquele bem. Clique de novo para limpar.",
-                "**OS atípicas:** custo mais de 3 desvios-padrão acima da média do mesmo serviço (z-score > 3). **Filtros:** o período vale para a abertura da OS e a data do abastecimento; o centro de custo é o da OS / do abastecimento."
+                "## Custo da frota\n",
+                "**Custo da frota** = peças + pneus + serviços de terceiros + mão de obra própria das OS + combustível dos abastecimentos. **Custo/dia** = custo ÷ dias do período (contados até hoje).\n",
+                "**Detalhamento:** clique numa barra do ranking **50 bens com maior custo** (ou escolha no filtro *Bem*) e a composição, a evolução mensal e a tabela de lançamentos mostram só aquele bem. Clique de novo para limpar.\n",
+                "**OS atípicas:** custo mais de 3 desvios-padrão acima da média do mesmo serviço (z-score > 3). **Filtros:** o período vale para a abertura da OS e a data do abastecimento; o centro de custo é o da OS / do abastecimento.\n"
               ]
             }
           },
@@ -3790,10 +3790,10 @@
             "name": "txt_071",
             "multilineTextboxSpec": {
               "lines": [
-                "## Oficina: preventiva x corretiva e tempo parado",
-                "**Preventiva** = OS gerada por plano de manutenção; **corretiva** = OS sem plano (plano 000000). Muita corretiva indica falha no plano preventivo, uso severo ou peça de baixa durabilidade.",
-                "**Downtime** = horas do início da parada real do bem (ou do início da manutenção) até o fim da parada; OS ainda aberta conta até agora. Os totais e a mediana usam só OS terminadas.",
-                "**OS abertas** e **aguardando peça** são a posição atual (não dependem do período)."
+                "## Oficina: preventiva x corretiva e tempo parado\n",
+                "**Preventiva** = OS gerada por plano de manutenção; **corretiva** = OS sem plano (plano 000000). Muita corretiva indica falha no plano preventivo, uso severo ou peça de baixa durabilidade.\n",
+                "**Downtime** = horas do início da parada real do bem (ou do início da manutenção) até o fim da parada; OS ainda aberta conta até agora. Os totais e a mediana usam só OS terminadas.\n",
+                "**OS abertas** e **aguardando peça** são a posição atual (não dependem do período).\n"
               ]
             }
           },
@@ -5091,10 +5091,10 @@
             "name": "txt_086",
             "multilineTextboxSpec": {
               "lines": [
-                "## Solicitações de serviço (SS)",
-                "A SS registra **quando o problema foi relatado**, antes da OS. Parte delas vem do **checklist do eOpera** (aberta automaticamente quando o motorista aponta um problema).",
-                "**Destino:** gerou OS, encerrada sem OS (atendimento simples ou improcedente) ou cancelada. **Horas até a OS:** da abertura da SS à abertura da OS gerada.",
-                "**Reincidente:** outra SS do mesmo bem e mesmo tipo de serviço nos 30 dias anteriores - o problema voltou. **Fila** (pendentes: aguardando análise, liberada, tratando, programado) é a posição atual."
+                "## Solicitações de serviço (SS)\n",
+                "A SS registra **quando o problema foi relatado**, antes da OS. Parte delas vem do **checklist do eOpera** (aberta automaticamente quando o motorista aponta um problema).\n",
+                "**Destino:** gerou OS, encerrada sem OS (atendimento simples ou improcedente) ou cancelada. **Horas até a OS:** da abertura da SS à abertura da OS gerada.\n",
+                "**Reincidente:** outra SS do mesmo bem e mesmo tipo de serviço nos 30 dias anteriores - o problema voltou. **Fila** (pendentes: aguardando análise, liberada, tratando, programado) é a posição atual.\n"
               ]
             }
           },
@@ -6677,10 +6677,10 @@
             "name": "txt_103",
             "multilineTextboxSpec": {
               "lines": [
-                "## Peças: tempo de compra e OS paradas aguardando peça",
-                "Cada peça pedida pela OS gera um item de **solicitação de compra** (SC) ligado à OS. O caminho medido é **OS → SC → pedido → nota fiscal**.",
-                "**Espera da peça** = da emissão da SC até a última NF de entrada (itens recebidos; o período é a emissão da SC). **Atraso** = dias além da entrega prevista no pedido.",
-                "**OS aguardando peça** = OS não terminada com pelo menos um item ainda pendente; **etapa crítica** = a etapa do item mais longe de chegar. Pendências são a posição atual."
+                "## Peças: tempo de compra e OS paradas aguardando peça\n",
+                "Cada peça pedida pela OS gera um item de **solicitação de compra** (SC) ligado à OS. O caminho medido é **OS → SC → pedido → nota fiscal**.\n",
+                "**Espera da peça** = da emissão da SC até a última NF de entrada (itens recebidos; o período é a emissão da SC). **Atraso** = dias além da entrega prevista no pedido.\n",
+                "**OS aguardando peça** = OS não terminada com pelo menos um item ainda pendente; **etapa crítica** = a etapa do item mais longe de chegar. Pendências são a posição atual.\n"
               ]
             }
           },

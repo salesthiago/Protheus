@@ -608,18 +608,18 @@
   ],
   "pages": [
     {
-      "name": "pg_122",
+      "name": "pg_177",
       "displayName": "Visão estratégica",
       "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
-            "name": "txt_103",
+            "name": "txt_158",
             "multilineTextboxSpec": {
               "lines": [
-                "## Contratos de compra: custo contratado, consumido e crescimento",
-                "**Contratado × consumido:** contratos vigentes cuja vigência cruza o período, e quanto já foi medido. **Crescimento:** quanto o valor atual passou do valor original (aditivos e reajustes); é custo que não estava no orçamento inicial.",
-                "**Filtros:** o período vale para medições (data de entrega), revisões (data da revisão) e vigência dos contratos. O centro de custo vem dos itens medidos: um contrato entra no CC quando tem medição nele. Os alertas são a situação de hoje e não seguem o período."
+                "## Contratos de compra: custo contratado, consumido e crescimento\n",
+                "**Contratado × consumido:** contratos vigentes cuja vigência cruza o período, e quanto já foi medido. **Crescimento:** quanto o valor atual passou do valor original (aditivos e reajustes); é custo que não estava no orçamento inicial.\n",
+                "**Filtros:** o período vale para medições (data de entrega), revisões (data da revisão) e vigência dos contratos. O centro de custo vem dos itens medidos: um contrato entra no CC quando tem medição nele. Os alertas são a situação de hoje e não seguem o período.\n"
               ]
             }
           },
@@ -638,7 +638,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_131",
+            "name": "filtro_186",
             "queries": [
               {
                 "name": "dashboards_filiais_filial",
@@ -783,7 +783,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_121",
+            "name": "filtro_176",
             "queries": [
               {
                 "name": "dashboards_ctr_ccs_centro_custo",
@@ -928,7 +928,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_132",
+            "name": "filtro_187",
             "queries": [
               {
                 "name": "parameter_ctr_kpi_data_inicio",
@@ -1038,7 +1038,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_133",
+            "name": "filtro_188",
             "queries": [
               {
                 "name": "parameter_ctr_kpi_data_fim",
@@ -1142,7 +1142,7 @@
         },
         {
           "widget": {
-            "name": "kpi_104",
+            "name": "kpi_159",
             "queries": [
               {
                 "name": "main_query",
@@ -1191,7 +1191,7 @@
         },
         {
           "widget": {
-            "name": "kpi_105",
+            "name": "kpi_160",
             "queries": [
               {
                 "name": "main_query",
@@ -1240,7 +1240,7 @@
         },
         {
           "widget": {
-            "name": "kpi_106",
+            "name": "kpi_161",
             "queries": [
               {
                 "name": "main_query",
@@ -1287,7 +1287,7 @@
         },
         {
           "widget": {
-            "name": "kpi_107",
+            "name": "kpi_162",
             "queries": [
               {
                 "name": "main_query",
@@ -1336,7 +1336,7 @@
         },
         {
           "widget": {
-            "name": "kpi_108",
+            "name": "kpi_163",
             "queries": [
               {
                 "name": "main_query",
@@ -1383,7 +1383,7 @@
         },
         {
           "widget": {
-            "name": "kpi_109",
+            "name": "kpi_164",
             "queries": [
               {
                 "name": "main_query",
@@ -1432,7 +1432,7 @@
         },
         {
           "widget": {
-            "name": "kpi_110",
+            "name": "kpi_165",
             "queries": [
               {
                 "name": "main_query",
@@ -1480,7 +1480,7 @@
         },
         {
           "widget": {
-            "name": "kpi_111",
+            "name": "kpi_166",
             "queries": [
               {
                 "name": "main_query",
@@ -1528,7 +1528,7 @@
         },
         {
           "widget": {
-            "name": "kpi_112",
+            "name": "kpi_167",
             "queries": [
               {
                 "name": "main_query",
@@ -1577,7 +1577,7 @@
         },
         {
           "widget": {
-            "name": "kpi_113",
+            "name": "kpi_168",
             "queries": [
               {
                 "name": "main_query",
@@ -1626,7 +1626,7 @@
         },
         {
           "widget": {
-            "name": "kpi_114",
+            "name": "kpi_169",
             "queries": [
               {
                 "name": "main_query",
@@ -1674,7 +1674,7 @@
         },
         {
           "widget": {
-            "name": "kpi_115",
+            "name": "kpi_170",
             "queries": [
               {
                 "name": "main_query",
@@ -1722,7 +1722,7 @@
         },
         {
           "widget": {
-            "name": "line_116",
+            "name": "line_171",
             "queries": [
               {
                 "name": "main_query",
@@ -1797,7 +1797,7 @@
         },
         {
           "widget": {
-            "name": "bar_117",
+            "name": "bar_172",
             "queries": [
               {
                 "name": "main_query",
@@ -1865,7 +1865,7 @@
         },
         {
           "widget": {
-            "name": "bar_118",
+            "name": "bar_173",
             "queries": [
               {
                 "name": "main_query",
@@ -1942,7 +1942,7 @@
         },
         {
           "widget": {
-            "name": "bar_119",
+            "name": "bar_174",
             "queries": [
               {
                 "name": "main_query",
@@ -2008,7 +2008,7 @@
         },
         {
           "widget": {
-            "name": "tbl_120",
+            "name": "tbl_175",
             "queries": [
               {
                 "name": "main_query",
@@ -2133,18 +2133,18 @@
       ]
     },
     {
-      "name": "pg_130",
+      "name": "pg_185",
       "displayName": "Revisões e medições",
       "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
-            "name": "txt_123",
+            "name": "txt_178",
             "multilineTextboxSpec": {
               "lines": [
-                "## Revisões e medições",
-                "**Revisados no período:** cada revisão concluída entre as datas escolhidas, com o tipo e o impacto no valor do contrato.",
-                "**Projetos:** valor medido por classe de valor (projeto) no período. A tabela final lista os contratos vigentes no período com o consumo de cada um."
+                "## Revisões e medições\n",
+                "**Revisados no período:** cada revisão concluída entre as datas escolhidas, com o tipo e o impacto no valor do contrato.\n",
+                "**Projetos:** valor medido por classe de valor (projeto) no período. A tabela final lista os contratos vigentes no período com o consumo de cada um.\n"
               ]
             }
           },
@@ -2163,7 +2163,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_134",
+            "name": "filtro_189",
             "queries": [
               {
                 "name": "dashboards_filiais_filial",
@@ -2291,7 +2291,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_129",
+            "name": "filtro_184",
             "queries": [
               {
                 "name": "dashboards_ctr_ccs_centro_custo",
@@ -2419,7 +2419,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_135",
+            "name": "filtro_190",
             "queries": [
               {
                 "name": "parameter_ctr_mes_data_inicio",
@@ -2529,7 +2529,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_136",
+            "name": "filtro_191",
             "queries": [
               {
                 "name": "parameter_ctr_mes_data_fim",
@@ -2633,7 +2633,7 @@
         },
         {
           "widget": {
-            "name": "tbl_124",
+            "name": "tbl_179",
             "queries": [
               {
                 "name": "main_query",
@@ -2731,7 +2731,7 @@
         },
         {
           "widget": {
-            "name": "bar_125",
+            "name": "bar_180",
             "queries": [
               {
                 "name": "main_query",
@@ -2797,7 +2797,7 @@
         },
         {
           "widget": {
-            "name": "bar_126",
+            "name": "bar_181",
             "queries": [
               {
                 "name": "main_query",
@@ -2851,7 +2851,7 @@
         },
         {
           "widget": {
-            "name": "tbl_127",
+            "name": "tbl_182",
             "queries": [
               {
                 "name": "main_query",
@@ -2941,7 +2941,7 @@
         },
         {
           "widget": {
-            "name": "tbl_128",
+            "name": "tbl_183",
             "queries": [
               {
                 "name": "main_query",

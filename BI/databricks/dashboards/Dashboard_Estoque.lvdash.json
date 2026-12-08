@@ -130,18 +130,18 @@
   ],
   "pages": [
     {
-      "name": "pg_085",
+      "name": "pg_140",
       "displayName": "Estoque",
       "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
-            "name": "txt_074",
+            "name": "txt_129",
             "multilineTextboxSpec": {
               "lines": [
-                "## Almoxarifado",
-                "**Curva ABC:** poucos itens (classe A) concentram 80% do valor e merecem controle mais rígido. **Parado:** item com saldo e sem saída há mais de 180 dias (ou nunca); é capital imobilizado.",
-                "**Saldo negativo** indica movimento fora de ordem ou erro de lançamento, e distorce o custo médio."
+                "## Almoxarifado\n",
+                "**Curva ABC:** poucos itens (classe A) concentram 80% do valor e merecem controle mais rígido. **Parado:** item com saldo e sem saída há mais de 180 dias (ou nunca); é capital imobilizado.\n",
+                "**Saldo negativo** indica movimento fora de ordem ou erro de lançamento, e distorce o custo médio.\n"
               ]
             }
           },
@@ -160,7 +160,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_086",
+            "name": "filtro_141",
             "queries": [
               {
                 "name": "dashboards_filiais_filial",
@@ -282,7 +282,7 @@
         },
         {
           "widget": {
-            "name": "kpi_075",
+            "name": "kpi_130",
             "queries": [
               {
                 "name": "main_query",
@@ -331,7 +331,7 @@
         },
         {
           "widget": {
-            "name": "kpi_076",
+            "name": "kpi_131",
             "queries": [
               {
                 "name": "main_query",
@@ -380,7 +380,7 @@
         },
         {
           "widget": {
-            "name": "kpi_077",
+            "name": "kpi_132",
             "queries": [
               {
                 "name": "main_query",
@@ -427,7 +427,7 @@
         },
         {
           "widget": {
-            "name": "kpi_078",
+            "name": "kpi_133",
             "queries": [
               {
                 "name": "main_query",
@@ -475,7 +475,7 @@
         },
         {
           "widget": {
-            "name": "kpi_079",
+            "name": "kpi_134",
             "queries": [
               {
                 "name": "main_query",
@@ -523,7 +523,7 @@
         },
         {
           "widget": {
-            "name": "bar_080",
+            "name": "bar_135",
             "queries": [
               {
                 "name": "main_query",
@@ -586,7 +586,7 @@
         },
         {
           "widget": {
-            "name": "tbl_081",
+            "name": "tbl_136",
             "queries": [
               {
                 "name": "main_query",
@@ -652,7 +652,7 @@
         },
         {
           "widget": {
-            "name": "line_082",
+            "name": "line_137",
             "queries": [
               {
                 "name": "main_query",
@@ -715,7 +715,7 @@
         },
         {
           "widget": {
-            "name": "bar_083",
+            "name": "bar_138",
             "queries": [
               {
                 "name": "main_query",
@@ -789,7 +789,7 @@
         },
         {
           "widget": {
-            "name": "tbl_084",
+            "name": "tbl_139",
             "queries": [
               {
                 "name": "main_query",

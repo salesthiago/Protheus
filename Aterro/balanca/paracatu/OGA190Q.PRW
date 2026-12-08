@@ -342,6 +342,11 @@ Static Function OGA190PESA( oModel, cOrigem )
 		If nPeso > 0
 
 			If lPeso1
+				// Repesagem da entrada com saida ja registrada: entrada deve ser maior que a saida
+				If nPeso2 > 0 .And. nPeso <= nPeso2
+					Help( ,, "Pesagem",, "Peso de entrada (" + AllTrim(Transform(nPeso, "@E 999,999,999")) + ") deve ser maior que o peso de saida (" + AllTrim(Transform(nPeso2, "@E 999,999,999")) + ")." + cEOL + "O peso liquido nao pode ficar negativo.", 1, 0)
+					Return( .f. )
+				EndIf
 				If nPeso <> nPeso2
 					if empty(fWFldGet('NJH_DATPS1'))
 						oFldNJH:SetValue( "NJH_DATPS1", dDataBase ) 
@@ -378,6 +383,11 @@ Static Function OGA190PESA( oModel, cOrigem )
 					Return( .f. )
 				EndIf
 			ElseIf lPeso2 //Segunda Pesagem
+				// Valida a saida: o peso de saida deve ser menor que o de entrada (liquido nao pode ficar negativo)
+				If nPeso1 > 0 .And. nPeso >= nPeso1
+					Help( ,, "Pesagem",, "Peso de saida (" + AllTrim(Transform(nPeso, "@E 999,999,999")) + ") deve ser menor que o peso de entrada (" + AllTrim(Transform(nPeso1, "@E 999,999,999")) + ")." + cEOL + "O peso liquido nao pode ficar negativo.", 1, 0)
+					Return( .f. )
+				EndIf
 				If nPeso <> nPeso1 // Consistência para não permitir 2 pesos iguais
 					if empty(fWFldGet('NJH_DATPS2'))
 						oFldNJH:SetValue( "NJH_DATPS2", dDataBase )

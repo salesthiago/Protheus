@@ -18,7 +18,7 @@
 # MAGIC | Estoque | curva ABC, estoque parado, saldo negativo, evolucao dos fechamentos, ajustes |
 # MAGIC | Pessoas | headcount, turnover, folha por mes, atestados e acidentes (agregados, sem nomes) |
 # MAGIC | Contratos | so contratos de compra: valor contratado x consumido, crescimento por revisoes, revisados em 30 dias, medicoes por mes/CC/fornecedor/projeto, alertas |
-# MAGIC | Usuarios | ultimo acesso, faixa de inatividade, modulos liberados e usados, historico de acesso por dia/hora (licencas) |
+# MAGIC | Usuarios | no notebook `03_usuarios_protheus` (carga propria) |
 # MAGIC | Diretoria (schema `diretoria`) | mapa de resultado: receita, custo de frota, administrativo, pessoal, processos judiciais, demais custos e saldo |
 
 # COMMAND ----------
@@ -412,6 +412,17 @@ def _o(c, sem="CAST(NULL AS STRING)"):
 
 _tem_ss = spark.catalog.tableExists(f"{B}.mnt_solicitacoes")
 _tem_cos = spark.catalog.tableExists(f"{B}.mnt_compras_os")
+
+
+def _vazia(colunas):
+    """Tabela vazia com as colunas da bronze (todas texto). Quando a bronze nao existe, a view e criada
+    assim mesmo (sem linhas): o dashboard mostra vazio em vez de erro em todos os widgets e filtros."""
+    return "(SELECT " + ", ".join(f"CAST(NULL AS STRING) AS {c}" for c in colunas) + " WHERE false)"
+
+
+for _t, _ok in (("mnt_solicitacoes", _tem_ss), ("mnt_compras_os", _tem_cos)):
+    if not _ok:
+        print(f"AVISO: {B}.{_t} nao existe - as views dela ficam vazias. Rode o 01_bronze_protheus e veja o status da carga.")
 _BENS = (f"(SELECT COD, max(NOME) AS NOME, max(FAMD) AS FAMD, max({COL('mnt_bens', 'MODD')}) AS MODD, "
          f"max({COL('mnt_bens', 'PLACA')}) AS PLACA FROM {B}.mnt_bens GROUP BY COD)")
 # abertura da SS que originou a OS (TQB_ORDEM): e o momento em que a falha foi relatada
@@ -564,11 +575,18 @@ FROM (
 # E=Encerrada, C=Cancelada. Linha do tempo (TQB_XDTLIB/XDTTRA/XDTPRO + horas, nao obrigatorios): horas
 # abertura -> liberacao -> tratando -> fechamento, medidas so quando as duas pontas estao preenchidas. origem_ss: SS criada pelo checklist do eOpera (origem RPC / usuario eopera-app) ou manual.
 # reincidente_30d: houve outra SS (nao cancelada) do mesmo bem e mesmo tipo de servico nos 30 dias anteriores.
-if _tem_ss:
-    def _s(c, sem="CAST(NULL AS STRING)"):
-        r = COL("mnt_solicitacoes", c, sem)
-        return f"q.{c}" if r == c else r
-    view("vw_mnt_ss", f"""
+_SRC_SS = (f"{B}.mnt_solicitacoes" if _tem_ss else
+           _vazia(["FIL", "CC", "SS", "BEM", "SERV", "SERVD", "PRIORI", "STATUS", "USUARIO", "OS",
+                   "ABE", "HABE", "FECH", "HFECH", "DESCR"]))
+
+
+def _s(c, sem="CAST(NULL AS STRING)"):
+    """Coluna opcional da bronze mnt_solicitacoes (campos customizados da TQB), ou `sem`."""
+    r = COL("mnt_solicitacoes", c, sem)
+    return f"q.{c}" if r == c else r
+
+
+view("vw_mnt_ss", f"""
 WITH s AS (
   SELECT {FIL('q.FIL')} AS filial, trim(q.FIL) AS cod_filial, {CC('q.CC')} AS centro_custo,
          trim(q.SS) AS ss, trim(q.BEM) AS bem, b.NOME AS bem_nome, b.FAMD AS familia,
@@ -590,7 +608,7 @@ WITH s AS (
          {DTH(_s('DTPRO'), _s('HRPRO'))} AS programacao_ss, nullif(trim({_s('NOMLIB')}), '') AS liberado_por,
          try_cast({_s('POSCON', 'CAST(NULL AS DOUBLE)')} AS DOUBLE) AS hodometro_informado,
          trim(q.DESCR) AS descricao
-  FROM {B}.mnt_solicitacoes q
+  FROM {_SRC_SS} q
   LEFT JOIN {_BENS} b ON b.COD = trim(q.BEM)
 ), r AS (
   SELECT cod_filial, ss,
@@ -629,8 +647,10 @@ LEFT JOIN {G}.vw_mnt_os o ON o.cod_filial = s.cod_filial AND o.OS = s.os
 # status_compra (do item): onde a peca esta parada. Etapas em dias: OS -> SC -> pedido -> NF.
 # espera_dias: emissao da SC ate a ultima NF (recebido) ou ate hoje (pendente). atraso_dias: alem da entrega prevista do pedido.
 # A SC e ligada a OS pela filial; se a SC1 for compartilhada (filial vazia ou parcial), pelo prefixo da filial.
-if _tem_cos:
-    view("vw_mnt_compras_os", f"""
+_SRC_COS = (f"{B}.mnt_compras_os" if _tem_cos else
+            _vazia(["FIL", "OS", "SC", "ITEM", "PROD", "DESCR", "UM", "QUANT", "QUJE", "EMISSAO", "NECESS", "APROV",
+                    "RESIDUO", "PC", "PEMI", "PPRV", "PQ", "PQJE", "PBLOQ", "PRES", "FORN", "VALOR", "NFPRI", "NFULT"]))
+view("vw_mnt_compras_os", f"""
 WITH c AS (
   SELECT trim(FIL) AS fil_sc, trim(OS) AS os, trim(SC) AS sc, trim(ITEM) AS item_sc, trim(PROD) AS produto,
          trim(DESCR) AS descricao, trim(UM) AS um, try_cast(QUANT AS DOUBLE) AS qtd_sc, try_cast(QUJE AS DOUBLE) AS qtd_atendida_sc,
@@ -639,7 +659,7 @@ WITH c AS (
          try_cast(PQ AS DOUBLE) AS qtd_pedido, try_cast(PQJE AS DOUBLE) AS qtd_recebida, try_cast(PBLOQ AS INT) = 1 AS pedido_bloqueado,
          try_cast(PRES AS INT) = 1 AS pedido_residuo, trim(FORN) AS fornecedor, try_cast(VALOR AS DOUBLE) AS valor_pedido,
          {DT('NFPRI')} AS dt_nf, {DT('NFULT')} AS dt_nf_ultima
-  FROM {B}.mnt_compras_os
+  FROM {_SRC_COS}
 ), j AS (
   SELECT c.*, o.filial AS filial_os, o.centro_custo, o.bem, o.bem_nome, o.familia, o.placa, o.servico,
          o.classe_manutencao, o.dt_abertura AS dt_abertura_os, o.inicio_parada, o.terminada,
@@ -679,9 +699,9 @@ FROM (SELECT st.*,
       FROM st) st
 """)
 
-    # OS paradas aguardando peca: OS nao terminada com ao menos um item de compra pendente.
-    # etapa_critica: a etapa do item mais longe de chegar (1 = SC aguardando aprovacao ... 5 = entrega atrasada).
-    view("vw_mnt_os_aguardando_peca", f"""
+# OS paradas aguardando peca: OS nao terminada com ao menos um item de compra pendente.
+# etapa_critica: a etapa do item mais longe de chegar (1 = SC aguardando aprovacao ... 5 = entrega atrasada).
+view("vw_mnt_os_aguardando_peca", f"""
 SELECT filial, centro_custo, os, bem, bem_desc, placa, familia, servico, classe_manutencao, dt_abertura_os,
        datediff(current_date(), coalesce(CAST(inicio_parada AS DATE), dt_abertura_os)) AS dias_parada,
        count(*) AS itens_pendentes, min(dt_sc) AS primeira_sc, max(espera_dias) AS maior_espera_dias,
@@ -1018,94 +1038,7 @@ WHERE alerta IS NOT NULL
 
 # MAGIC %md
 # MAGIC ## Usuarios do sistema e licencas
-# MAGIC Cadastro (SYS_USR), modulos (SYS_USR_MODULE) e historico de acesso (TOTVS_AUDIT agregado por usuario, dia e hora).
-# MAGIC Nao tem filial: usuario e licenca valem para o grupo todo.
-# MAGIC **Acesso** = existir registro do usuario na TOTVS_AUDIT naquele dia/hora (mesmo criterio da consulta de ultimo acesso).
-# MAGIC **Pico na mesma hora** = maximo de usuarios distintos com registro na mesma hora: aproxima o uso simultaneo
-# MAGIC (o numero exato de conexoes simultaneas fica no License Server / monitor do AppServer).
-
-# COMMAND ----------
-
-# Numero do modulo (USR_MODULO) -> nome. Codigos padrao do Protheus; os que nao estao aqui aparecem como "Modulo NN".
-MODULOS = {
-    1: "SIGAATF - Ativo Fixo", 2: "SIGACOM - Compras", 3: "SIGACON - Contabilidade", 4: "SIGAEST - Estoque/Custos",
-    5: "SIGAFAT - Faturamento", 6: "SIGAFIN - Financeiro", 7: "SIGAGPE - Gestão de Pessoal",
-    8: "SIGAFAS - Faturamento de Serviços", 9: "SIGAFIS - Livros Fiscais", 10: "SIGAPCP - Planejamento da Produção",
-    11: "SIGAVEI - Veículos", 12: "SIGALOJA - Controle de Lojas", 13: "SIGATMK - Call Center", 14: "SIGAOFI - Oficina",
-    15: "SIGARPM - Gerador de Relatórios", 16: "SIGAPON - Ponto Eletrônico", 17: "SIGAEIC - Importação",
-    18: "SIGATCF - Terminal do Funcionário", 19: "SIGAMNT - Manutenção de Ativos", 20: "SIGARSP - Recrutamento e Seleção",
-    21: "SIGAQIE - Inspeção de Entradas", 22: "SIGAQMT - Metrologia", 23: "SIGAFRT - Front Loja",
-    24: "SIGAQDO - Controle de Documentos", 25: "SIGAQIP - Inspeção de Processos", 26: "SIGATRM - Treinamento",
-    28: "SIGATEC - Gestão de Serviços", 29: "SIGAEEC - Exportação", 33: "SIGAPLS - Planos de Saúde",
-    34: "SIGACTB - Contabilidade Gerencial", 35: "SIGAMDT - Medicina e Segurança do Trabalho",
-    36: "SIGAQNC - Não Conformidades", 39: "SIGAOMS - Gestão de Distribuição", 40: "SIGACSA - Cargos e Salários",
-    42: "SIGAWMS - Gestão de Armazenagem", 43: "SIGATMS - Gestão de Transportes", 44: "SIGAPMS - Gestão de Projetos",
-    46: "SIGAACD - Coleta de Dados", 53: "SIGAAPD - Avaliação de Desempenho", 56: "SIGASGA - Gestão Ambiental",
-    57: "SIGAPCO - Planejamento Orçamentário", 69: "SIGAGCT - Gestão de Contratos", 76: "SIGAJURI - Jurídico",
-    78: "SIGAGFE - Gestão de Frete Embarcador", 84: "SIGATAF - TOTVS Automação Fiscal", 97: "SIGAESP - Específicos",
-    99: "SIGACFG - Configurador",
-}
-
-
-def MOD(c):
-    """Codigo do modulo -> nome. Texto nao numerico (ex.: 'SIGAFIN') fica como veio; vazio vira NULL."""
-    casos = " ".join(f"WHEN {k} THEN '{v}'" for k, v in MODULOS.items())
-    return (f"CASE WHEN nullif(trim({c}), '') IS NULL THEN NULL "
-            f"WHEN try_cast(trim({c}) AS INT) IS NULL THEN upper(trim({c})) "
-            f"ELSE CASE try_cast(trim({c}) AS INT) {casos} "
-            f"ELSE concat('Módulo ', lpad(trim({c}), 2, '0')) END END")
-
-
-def TS(c):
-    """ADT_DATA (AAAAMMDDHHMMSS) -> TIMESTAMP."""
-    return f"try_to_timestamp(left(regexp_replace({c}, '[^0-9]', ''), 14), 'yyyyMMddHHmmss')"
-
-
-# liberado: a flag USR_ACESSO, quando existe; sem ela, toda linha da SYS_USR_MODULE conta como liberada
-view("vw_usr_modulos", f"""
-SELECT trim(ID) AS usuario_id, try_cast(trim(MODULO) AS INT) AS cod_modulo, {MOD('MODULO')} AS modulo,
-       upper(coalesce(nullif(trim(ACESSO), ''), 'T')) NOT IN ('F', 'N', '0', '2') AS liberado,
-       nullif(trim(NIVEL), '') AS nivel, nullif(trim(MENU), '') AS menu
-FROM {B}.usr_modulos WHERE nullif(trim(MODULO), '') IS NOT NULL
-""")
-
-view("vw_usr_acessos", f"""
-SELECT trim(a.ID) AS usuario_id, u.NOME AS nome, u.LOGIN AS login,
-       to_date(a.DIA, 'yyyyMMdd') AS dia, date_trunc('MONTH', to_date(a.DIA, 'yyyyMMdd')) AS mes,
-       try_cast(a.HORA AS INT) AS hora, {MOD('a.MODULO')} AS modulo, CAST(a.N AS BIGINT) AS eventos,
-       {TS('a.PRI')} AS primeiro_registro, {TS('a.ULT')} AS ultimo_registro
-FROM {B}.usr_acessos a
-LEFT JOIN {B}.usr_usuarios u ON trim(u.ID) = trim(a.ID)
-WHERE to_date(a.DIA, 'yyyyMMdd') IS NOT NULL
-""")
-
-view("vw_usr_usuarios", f"""
-WITH m AS (SELECT usuario_id, concat_ws(', ', array_sort(collect_set(modulo))) AS modulos_liberados,
-                  count(DISTINCT modulo) AS qtd_modulos_liberados
-           FROM {G}.vw_usr_modulos WHERE liberado GROUP BY 1),
-a AS (SELECT usuario_id, count(DISTINCT dia) AS dias_acesso_90d,
-             concat_ws(', ', array_sort(collect_set(modulo))) AS modulos_usados_90d
-      FROM {G}.vw_usr_acessos WHERE dia >= date_sub(current_date(), 90) GROUP BY 1),
-u AS (SELECT trim(ID) AS usuario_id, trim(LOGIN) AS login, trim(NOME) AS nome, nullif(trim(EMAIL), '') AS email,
-             trim(BLOQ) = '1' AS bloqueado, nullif(trim(DEPTO), '') AS departamento, nullif(trim(CARGO), '') AS cargo,
-             {TS('ULT')} AS ultimo_acesso
-      FROM {B}.usr_usuarios)
-SELECT u.*, CASE WHEN u.bloqueado THEN 'Bloqueado' ELSE 'Ativo' END AS situacao,
-       datediff(current_date(), CAST(u.ultimo_acesso AS DATE)) AS dias_sem_acesso,
-       CASE WHEN u.bloqueado THEN '7. Bloqueado'
-            WHEN u.ultimo_acesso IS NULL THEN '6. Nunca acessou'
-            WHEN datediff(current_date(), CAST(u.ultimo_acesso AS DATE)) <= 7 THEN '1. Até 7 dias'
-            WHEN datediff(current_date(), CAST(u.ultimo_acesso AS DATE)) <= 30 THEN '2. 8 a 30 dias'
-            WHEN datediff(current_date(), CAST(u.ultimo_acesso AS DATE)) <= 60 THEN '3. 31 a 60 dias'
-            WHEN datediff(current_date(), CAST(u.ultimo_acesso AS DATE)) <= 90 THEN '4. 61 a 90 dias'
-            ELSE '5. Mais de 90 dias' END AS faixa_ultimo_acesso,
-       NOT u.bloqueado AND (u.ultimo_acesso IS NULL
-                            OR datediff(current_date(), CAST(u.ultimo_acesso AS DATE)) > 30) AS sem_acesso_30d,
-       coalesce(m.modulos_liberados, 'Sem módulo na SYS_USR_MODULE') AS modulos_liberados,
-       coalesce(m.qtd_modulos_liberados, 0) AS qtd_modulos_liberados,
-       coalesce(a.dias_acesso_90d, 0) AS dias_acesso_90d, nullif(a.modulos_usados_90d, '') AS modulos_usados_90d
-FROM u LEFT JOIN m ON m.usuario_id = u.usuario_id LEFT JOIN a ON a.usuario_id = u.usuario_id
-""")
+# MAGIC As views `vw_usr_*` ficam no notebook **03_usuarios_protheus** (carga e views proprias, roda sem a carga geral).
 
 # COMMAND ----------
 

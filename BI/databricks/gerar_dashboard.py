@@ -204,7 +204,7 @@ def filtro_lista(opcoes, param, titulo):
 
 
 def texto(md):
-    return {"widget": {"name": _id("txt"), "multilineTextboxSpec": {"lines": md.strip().split("\n")}}}
+    return {"widget": {"name": _id("txt"), "multilineTextboxSpec": {"lines": [l + "\n" for l in md.strip().split("\n")]}}}
 
 
 def contador(dataset, campo, titulo, fmt=None):
@@ -225,8 +225,10 @@ def _eixo(campo, tipo, nome, fmt=None, sort=None):
     return e
 
 
-def grafico(tipo, dataset, titulo, x, y, cor=None, descricao=None, horizontal=False, fmt_y=None, tipo_x="categorical"):
-    """x/y: (campo, nome). y tambem aceita lista [(campo, nome), ...] para varias series."""
+def grafico(tipo, dataset, titulo, x, y, cor=None, descricao=None, horizontal=False, fmt_y=None, tipo_x="categorical",
+            agrupado=False):
+    """x/y: (campo, nome). y tambem aceita lista [(campo, nome), ...] para varias series.
+    agrupado: barras das series lado a lado em vez de empilhadas (series que nao se somam)."""
     cols = [x[0]] + ([c for c, _ in y] if isinstance(y, list) else [y[0]]) + ([cor[0]] if cor else [])
     if isinstance(y, list):
         y_enc = {"scale": {"type": "quantitative"}, "fields": [{"fieldName": c, "displayName": n} for c, n in y]}
@@ -240,9 +242,10 @@ def grafico(tipo, dataset, titulo, x, y, cor=None, descricao=None, horizontal=Fa
         enc = {"x": _eixo(x[0], tipo_x, x[1]), "y": y_enc}
     if cor:
         enc["color"] = {"fieldName": cor[0], "scale": {"type": "categorical"}, "displayName": cor[1]}
-    return {"widget": {"name": _id(tipo), "queries": _query(dataset, cols),
-                       "spec": {"version": 3, "widgetType": tipo, "encodings": enc,
-                                "frame": _frame(titulo, descricao)}}}
+    spec = {"version": 3, "widgetType": tipo, "encodings": enc, "frame": _frame(titulo, descricao)}
+    if agrupado:
+        spec["mark"] = {"layout": "group"}
+    return {"widget": {"name": _id(tipo), "queries": _query(dataset, cols), "spec": spec}}
 
 
 def grafico_soma(tipo, dataset, titulo, x, y, cor=None, extra=None, descricao=None, horizontal=False,
@@ -1224,9 +1227,10 @@ SELECT count_if(NOT bloqueado) AS ativos,
        (SELECT count(DISTINCT usuario_id) FROM {_VUA} WHERE {F_UA}) AS usuarios_no_periodo
 FROM {_VUU}""")
 d_udia = ds_usr("usr_dia", "Usuários - acessos por dia", f"""
-WITH h AS (SELECT dia, hora, count(DISTINCT usuario_id) AS n FROM {_VUA} WHERE {F_UA} GROUP BY 1, 2)
-SELECT a.dia, count(DISTINCT a.usuario_id) AS usuarios, (SELECT max(n) FROM h WHERE h.dia = a.dia) AS pico_hora
-FROM {_VUA} a WHERE {F_UA} GROUP BY a.dia ORDER BY a.dia""")
+WITH h AS (SELECT dia, hora, count(DISTINCT usuario_id) AS n FROM {_VUA} WHERE {F_UA} GROUP BY 1, 2),
+d AS (SELECT dia, count(DISTINCT usuario_id) AS usuarios FROM {_VUA} WHERE {F_UA} GROUP BY 1)
+SELECT d.dia, d.usuarios, max(h.n) AS pico_hora
+FROM d LEFT JOIN h ON h.dia = d.dia GROUP BY d.dia, d.usuarios ORDER BY d.dia""")
 d_umes = ds_usr("usr_mes", "Usuários - acessos por mês", f"""
 WITH d AS (SELECT mes, dia, count(DISTINCT usuario_id) AS n FROM {_VUA} WHERE {F_UA} GROUP BY 1, 2),
 h AS (SELECT mes, dia, hora, count(DISTINCT usuario_id) AS n FROM {_VUA} WHERE {F_UA} GROUP BY 1, 2, 3)
@@ -1297,9 +1301,9 @@ pagina("Usuários e licenças", [
                    ("email", "E-mail"), ("departamento", "Departamento"), ("cargo", "Cargo")]), 6)]),
     (7, [(grafico("bar", d_umes, "Usuários por mês", ("mes", "Mês"),
                   [("usuarios", "Usuários distintos"), ("pico_dia", "Pico em um dia"), ("pico_hora", "Pico na mesma hora")],
-                  tipo_x="temporal"), 3),
+                  tipo_x="temporal", agrupado=True), 3),
          (grafico("bar", d_uhora, "Usuários por hora do dia (dias úteis)", ("hora", "Hora"),
-                  [("media_usuarios", "Média"), ("pico_usuarios", "Pico")]), 3)]),
+                  [("media_usuarios", "Média"), ("pico_usuarios", "Pico")], agrupado=True), 3)]),
     (9, [(grafico_soma("bar", d_umod, "Usuários ativos por módulo liberado", ("modulo", "Módulo"), ("usuarios", "Usuários"),
                        horizontal=True, extra=[("usuarios_sem_acesso_30d", "Sem acesso há 30+ dias", None),
                                                ("usou_no_periodo", "Usaram o módulo no período", None)],

@@ -334,18 +334,18 @@
   ],
   "pages": [
     {
-      "name": "pg_174",
+      "name": "pg_229",
       "displayName": "Mapa de resultado",
       "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
-            "name": "txt_157",
+            "name": "txt_212",
             "multilineTextboxSpec": {
               "lines": [
-                "## Mapa de resultado — o que entrou, o que saiu e o saldo",
-                "**Entrou:** faturamento (notas de saída com duplicata) menos devoluções, pelo mês de emissão. **Saiu:** pagamentos feitos no mês, separados pela natureza financeira.",
-                "Empréstimos, financiamentos, compra de bens, parcelamentos e baixas sem saída de caixa **não entram no saldo** (ver conferência no fim). **Margem** = saldo ÷ receita."
+                "## Mapa de resultado — o que entrou, o que saiu e o saldo\n",
+                "**Entrou:** faturamento (notas de saída com duplicata) menos devoluções, pelo mês de emissão. **Saiu:** pagamentos feitos no mês, separados pela natureza financeira.\n",
+                "Empréstimos, financiamentos, compra de bens, parcelamentos e baixas sem saída de caixa **não entram no saldo** (ver conferência no fim). **Margem** = saldo ÷ receita.\n"
               ]
             }
           },
@@ -364,7 +364,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_175",
+            "name": "filtro_230",
             "queries": [
               {
                 "name": "dashboards_filiais_filial",
@@ -509,7 +509,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_176",
+            "name": "filtro_231",
             "queries": [
               {
                 "name": "parameter_dir_kpi_data_inicio",
@@ -636,7 +636,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_177",
+            "name": "filtro_232",
             "queries": [
               {
                 "name": "parameter_dir_kpi_data_fim",
@@ -757,7 +757,7 @@
         },
         {
           "widget": {
-            "name": "kpi_158",
+            "name": "kpi_213",
             "queries": [
               {
                 "name": "main_query",
@@ -806,7 +806,7 @@
         },
         {
           "widget": {
-            "name": "kpi_159",
+            "name": "kpi_214",
             "queries": [
               {
                 "name": "main_query",
@@ -855,7 +855,7 @@
         },
         {
           "widget": {
-            "name": "kpi_160",
+            "name": "kpi_215",
             "queries": [
               {
                 "name": "main_query",
@@ -904,7 +904,7 @@
         },
         {
           "widget": {
-            "name": "kpi_161",
+            "name": "kpi_216",
             "queries": [
               {
                 "name": "main_query",
@@ -951,7 +951,7 @@
         },
         {
           "widget": {
-            "name": "kpi_162",
+            "name": "kpi_217",
             "queries": [
               {
                 "name": "main_query",
@@ -1000,7 +1000,7 @@
         },
         {
           "widget": {
-            "name": "kpi_163",
+            "name": "kpi_218",
             "queries": [
               {
                 "name": "main_query",
@@ -1049,7 +1049,7 @@
         },
         {
           "widget": {
-            "name": "kpi_164",
+            "name": "kpi_219",
             "queries": [
               {
                 "name": "main_query",
@@ -1098,7 +1098,7 @@
         },
         {
           "widget": {
-            "name": "kpi_165",
+            "name": "kpi_220",
             "queries": [
               {
                 "name": "main_query",
@@ -1147,7 +1147,7 @@
         },
         {
           "widget": {
-            "name": "kpi_166",
+            "name": "kpi_221",
             "queries": [
               {
                 "name": "main_query",
@@ -1196,7 +1196,7 @@
         },
         {
           "widget": {
-            "name": "bar_167",
+            "name": "bar_222",
             "queries": [
               {
                 "name": "main_query",
@@ -1272,7 +1272,7 @@
         },
         {
           "widget": {
-            "name": "tbl_168",
+            "name": "tbl_223",
             "queries": [
               {
                 "name": "main_query",
@@ -1330,7 +1330,7 @@
         },
         {
           "widget": {
-            "name": "line_169",
+            "name": "line_224",
             "queries": [
               {
                 "name": "main_query",
@@ -1413,7 +1413,7 @@
         },
         {
           "widget": {
-            "name": "bar_170",
+            "name": "bar_225",
             "queries": [
               {
                 "name": "main_query",
@@ -1487,7 +1487,7 @@
         },
         {
           "widget": {
-            "name": "tbl_171",
+            "name": "tbl_226",
             "queries": [
               {
                 "name": "main_query",
@@ -1601,7 +1601,7 @@
         },
         {
           "widget": {
-            "name": "tbl_172",
+            "name": "tbl_227",
             "queries": [
               {
                 "name": "main_query",
@@ -1683,7 +1683,7 @@
         },
         {
           "widget": {
-            "name": "tbl_173",
+            "name": "tbl_228",
             "queries": [
               {
                 "name": "main_query",

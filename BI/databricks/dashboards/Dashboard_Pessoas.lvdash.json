@@ -401,19 +401,19 @@
   ],
   "pages": [
     {
-      "name": "pg_099",
+      "name": "pg_154",
       "displayName": "Pessoas",
       "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
-            "name": "txt_087",
+            "name": "txt_142",
             "multilineTextboxSpec": {
               "lines": [
-                "## Pessoas (somente agregados, sem dados individuais)",
-                "**Turnover no período** = desligamentos no período ÷ quadro atual. **Folha:** proventos e descontos das competências fechadas.",
-                "**Saúde:** atestados e acidentes por mês, e os diagnósticos mais frequentes (pelo CID).",
-                "**Filtros:** o período vale para movimento e folha (competência) e para atestados/acidentes (data). O **quadro** é a situação de hoje e segue só filial e centro de custo."
+                "## Pessoas (somente agregados, sem dados individuais)\n",
+                "**Turnover no período** = desligamentos no período ÷ quadro atual. **Folha:** proventos e descontos das competências fechadas.\n",
+                "**Saúde:** atestados e acidentes por mês, e os diagnósticos mais frequentes (pelo CID).\n",
+                "**Filtros:** o período vale para movimento e folha (competência) e para atestados/acidentes (data). O **quadro** é a situação de hoje e segue só filial e centro de custo.\n"
               ]
             }
           },
@@ -432,7 +432,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_100",
+            "name": "filtro_155",
             "queries": [
               {
                 "name": "dashboards_filiais_filial",
@@ -577,7 +577,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_098",
+            "name": "filtro_153",
             "queries": [
               {
                 "name": "dashboards_rh_ccs_centro_custo",
@@ -722,7 +722,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_101",
+            "name": "filtro_156",
             "queries": [
               {
                 "name": "parameter_rh_kpi_data_inicio",
@@ -832,7 +832,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_102",
+            "name": "filtro_157",
             "queries": [
               {
                 "name": "parameter_rh_kpi_data_fim",
@@ -936,7 +936,7 @@
         },
         {
           "widget": {
-            "name": "kpi_088",
+            "name": "kpi_143",
             "queries": [
               {
                 "name": "main_query",
@@ -984,7 +984,7 @@
         },
         {
           "widget": {
-            "name": "kpi_089",
+            "name": "kpi_144",
             "queries": [
               {
                 "name": "main_query",
@@ -1032,7 +1032,7 @@
         },
         {
           "widget": {
-            "name": "kpi_090",
+            "name": "kpi_145",
             "queries": [
               {
                 "name": "main_query",
@@ -1080,7 +1080,7 @@
         },
         {
           "widget": {
-            "name": "kpi_091",
+            "name": "kpi_146",
             "queries": [
               {
                 "name": "main_query",
@@ -1127,7 +1127,7 @@
         },
         {
           "widget": {
-            "name": "kpi_092",
+            "name": "kpi_147",
             "queries": [
               {
                 "name": "main_query",
@@ -1174,7 +1174,7 @@
         },
         {
           "widget": {
-            "name": "bar_093",
+            "name": "bar_148",
             "queries": [
               {
                 "name": "main_query",
@@ -1239,7 +1239,7 @@
         },
         {
           "widget": {
-            "name": "line_094",
+            "name": "line_149",
             "queries": [
               {
                 "name": "main_query",
@@ -1314,7 +1314,7 @@
         },
         {
           "widget": {
-            "name": "bar_095",
+            "name": "bar_150",
             "queries": [
               {
                 "name": "main_query",
@@ -1371,7 +1371,7 @@
         },
         {
           "widget": {
-            "name": "line_096",
+            "name": "line_151",
             "queries": [
               {
                 "name": "main_query",
@@ -1437,7 +1437,7 @@
         },
         {
           "widget": {
-            "name": "bar_097",
+            "name": "bar_152",
             "queries": [
               {
                 "name": "main_query",

@@ -16,7 +16,7 @@
               "dataType": "DATE",
               "values": [
                 {
-                  "value": "2025-11-01T00:00:00.000"
+                  "value": "2025-12-01T00:00:00.000"
                 }
               ]
             }
@@ -43,7 +43,7 @@
       "name": "usr_dia",
       "displayName": "Usuários - acessos por dia",
       "queryLines": [
-        "WITH h AS (SELECT dia, hora, count(DISTINCT usuario_id) AS n FROM quebec.gold.vw_usr_acessos WHERE dia BETWEEN :data_inicio AND :data_fim GROUP BY 1, 2) SELECT a.dia, count(DISTINCT a.usuario_id) AS usuarios, (SELECT max(n) FROM h WHERE h.dia = a.dia) AS pico_hora FROM quebec.gold.vw_usr_acessos a WHERE dia BETWEEN :data_inicio AND :data_fim GROUP BY a.dia ORDER BY a.dia"
+        "WITH h AS (SELECT dia, hora, count(DISTINCT usuario_id) AS n FROM quebec.gold.vw_usr_acessos WHERE dia BETWEEN :data_inicio AND :data_fim GROUP BY 1, 2), d AS (SELECT dia, count(DISTINCT usuario_id) AS usuarios FROM quebec.gold.vw_usr_acessos WHERE dia BETWEEN :data_inicio AND :data_fim GROUP BY 1) SELECT d.dia, d.usuarios, max(h.n) AS pico_hora FROM d LEFT JOIN h ON h.dia = d.dia GROUP BY d.dia, d.usuarios ORDER BY d.dia"
       ],
       "parameters": [
         {
@@ -55,7 +55,7 @@
               "dataType": "DATE",
               "values": [
                 {
-                  "value": "2025-11-01T00:00:00.000"
+                  "value": "2025-12-01T00:00:00.000"
                 }
               ]
             }
@@ -94,7 +94,7 @@
               "dataType": "DATE",
               "values": [
                 {
-                  "value": "2025-11-01T00:00:00.000"
+                  "value": "2025-12-01T00:00:00.000"
                 }
               ]
             }
@@ -133,7 +133,7 @@
               "dataType": "DATE",
               "values": [
                 {
-                  "value": "2025-11-01T00:00:00.000"
+                  "value": "2025-12-01T00:00:00.000"
                 }
               ]
             }
@@ -172,7 +172,7 @@
               "dataType": "DATE",
               "values": [
                 {
-                  "value": "2025-11-01T00:00:00.000"
+                  "value": "2025-12-01T00:00:00.000"
                 }
               ]
             }
@@ -211,7 +211,7 @@
               "dataType": "DATE",
               "values": [
                 {
-                  "value": "2025-11-01T00:00:00.000"
+                  "value": "2025-12-01T00:00:00.000"
                 }
               ]
             }
@@ -250,7 +250,7 @@
               "dataType": "DATE",
               "values": [
                 {
-                  "value": "2025-11-01T00:00:00.000"
+                  "value": "2025-12-01T00:00:00.000"
                 }
               ]
             }
@@ -276,19 +276,19 @@
   ],
   "pages": [
     {
-      "name": "pg_154",
+      "name": "pg_209",
       "displayName": "Usuários e licenças",
       "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
-            "name": "txt_137",
+            "name": "txt_192",
             "multilineTextboxSpec": {
               "lines": [
-                "## Usuários do sistema e licenças",
-                "**Último acesso** = último registro do usuário na auditoria (TOTVS_AUDIT), em todo o histórico. **Sem acesso há 30+ dias** = ativos (não bloqueados) que não acessam há mais de 30 dias ou nunca acessaram: candidatos a bloquear e liberar a licença.",
-                "**Pico na mesma hora** = máximo de usuários distintos com registro na mesma hora; é a melhor aproximação do uso simultâneo que a auditoria permite (o número exato de conexões fica no License Server).",
-                "**Período:** vale só para o histórico (dias, meses, perfil por hora e módulos usados). Clique numa faixa ou num módulo para filtrar a tabela ao lado."
+                "## Usuários do sistema e licenças\n",
+                "**Último acesso** = último registro do usuário na auditoria (TOTVS_AUDIT), em todo o histórico. **Sem acesso há 30+ dias** = ativos (não bloqueados) que não acessam há mais de 30 dias ou nunca acessaram: candidatos a bloquear e liberar a licença.\n",
+                "**Pico na mesma hora** = máximo de usuários distintos com registro na mesma hora; é a melhor aproximação do uso simultâneo que a auditoria permite (o número exato de conexões fica no License Server).\n",
+                "**Período:** vale só para o histórico (dias, meses, perfil por hora e módulos usados). Clique numa faixa ou num módulo para filtrar a tabela ao lado.\n"
               ]
             }
           },
@@ -307,7 +307,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_155",
+            "name": "filtro_210",
             "queries": [
               {
                 "name": "parameter_usr_kpi_data_inicio",
@@ -451,7 +451,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_156",
+            "name": "filtro_211",
             "queries": [
               {
                 "name": "parameter_usr_kpi_data_fim",
@@ -589,7 +589,7 @@
         },
         {
           "widget": {
-            "name": "filtro_138",
+            "name": "filtro_193",
             "queries": [
               {
                 "name": "campo_usr_lista_nome",
@@ -650,7 +650,7 @@
         },
         {
           "widget": {
-            "name": "filtro_139",
+            "name": "filtro_194",
             "queries": [
               {
                 "name": "campo_usr_lista_situacao",
@@ -693,7 +693,7 @@
         },
         {
           "widget": {
-            "name": "kpi_140",
+            "name": "kpi_195",
             "queries": [
               {
                 "name": "main_query",
@@ -741,7 +741,7 @@
         },
         {
           "widget": {
-            "name": "kpi_141",
+            "name": "kpi_196",
             "queries": [
               {
                 "name": "main_query",
@@ -789,7 +789,7 @@
         },
         {
           "widget": {
-            "name": "kpi_142",
+            "name": "kpi_197",
             "queries": [
               {
                 "name": "main_query",
@@ -837,7 +837,7 @@
         },
         {
           "widget": {
-            "name": "kpi_143",
+            "name": "kpi_198",
             "queries": [
               {
                 "name": "main_query",
@@ -885,7 +885,7 @@
         },
         {
           "widget": {
-            "name": "kpi_144",
+            "name": "kpi_199",
             "queries": [
               {
                 "name": "main_query",
@@ -933,7 +933,7 @@
         },
         {
           "widget": {
-            "name": "kpi_145",
+            "name": "kpi_200",
             "queries": [
               {
                 "name": "main_query",
@@ -981,7 +981,7 @@
         },
         {
           "widget": {
-            "name": "bar_146",
+            "name": "bar_201",
             "queries": [
               {
                 "name": "main_query",
@@ -1037,7 +1037,7 @@
         },
         {
           "widget": {
-            "name": "line_147",
+            "name": "line_202",
             "queries": [
               {
                 "name": "main_query",
@@ -1103,7 +1103,7 @@
         },
         {
           "widget": {
-            "name": "tbl_148",
+            "name": "tbl_203",
             "queries": [
               {
                 "name": "main_query",
@@ -1257,7 +1257,7 @@
         },
         {
           "widget": {
-            "name": "bar_149",
+            "name": "bar_204",
             "queries": [
               {
                 "name": "main_query",
@@ -1319,6 +1319,9 @@
               "frame": {
                 "showTitle": true,
                 "title": "Usuários por mês"
+              },
+              "mark": {
+                "layout": "group"
               }
             }
           },
@@ -1331,7 +1334,7 @@
         },
         {
           "widget": {
-            "name": "bar_150",
+            "name": "bar_205",
             "queries": [
               {
                 "name": "main_query",
@@ -1385,6 +1388,9 @@
               "frame": {
                 "showTitle": true,
                 "title": "Usuários por hora do dia (dias úteis)"
+              },
+              "mark": {
+                "layout": "group"
               }
             }
           },
@@ -1397,7 +1403,7 @@
         },
         {
           "widget": {
-            "name": "bar_151",
+            "name": "bar_206",
             "queries": [
               {
                 "name": "main_query",
@@ -1474,7 +1480,7 @@
         },
         {
           "widget": {
-            "name": "tbl_152",
+            "name": "tbl_207",
             "queries": [
               {
                 "name": "main_query",
@@ -1556,7 +1562,7 @@
         },
         {
           "widget": {
-            "name": "tbl_153",
+            "name": "tbl_208",
             "queries": [
               {
                 "name": "main_query",

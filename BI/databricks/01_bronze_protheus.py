@@ -17,7 +17,7 @@
 # COMMAND ----------
 
 USUARIO = "apibalanca"
-SENHA   = "Balanca@213;"          # digite a senha aqui, rode a celula e depois APAGUE
+SENHA   = ""          # digite a senha aqui, rode a celula e depois APAGUE
 
 from databricks.sdk import WorkspaceClient
 
@@ -111,6 +111,10 @@ def gravar_bronze(tabela, path, params=None, modo="overwrite"):
         return 0
     # pandas mantem os tipos do JSON (texto continua texto, numero continua numero)
     df = spark.createDataFrame(pd.DataFrame(itens))
+    # coluna toda vazia/nula vira tipo void e o Delta nao grava: forca texto para a coluna continuar existindo
+    for c, t in df.dtypes:
+        if t in ("void", "null"):
+            df = df.withColumn(c, F.col(c).cast("string"))
     df = (df.withColumn("_endpoint", F.lit(path))
             .withColumn("_params", F.lit(str(params or {})))
             .withColumn("_ingestao", F.lit(datetime.now(timezone.utc))))
@@ -178,10 +182,7 @@ CARGAS = [
     ("epi_pessoas",                       "/bi/epi/pessoas",                       None),
     ("epi_validade_ca",                   "/bi/epi/validade-ca",                   None),
     ("epi_por_funcao",                    "/bi/epi/por-funcao",                    None),
-    ("usr_colunas",                       "/bi/usuarios/colunas",                  None),
-    ("usr_usuarios",                      "/bi/usuarios/cadastro",                 None),
-    ("usr_modulos",                       "/bi/usuarios/modulos",                  None),
-    ("usr_acessos",                       "/bi/usuarios/acessos",                  None),
+    # usuarios (/bi/usuarios/*): carga propria e rapida no notebook 03_usuarios_protheus
 ]
 
 resultado = []

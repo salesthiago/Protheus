@@ -4,6 +4,11 @@
 
 WSRESTFUL APIAterro DESCRIPTION "API GRAVAR PESAGENS ATERRO" FORMAT "application/json,text/html"
 	WSDATA cFilUsr 	as String Optional
+	WSDATA cClvl		as String Optional
+	WSDATA cDataDe		as String Optional
+	WSDATA cDataAte	as String Optional
+	WSDATA cCliente	as String Optional
+	WSDATA cStatus		as String Optional
 
 	WSMETHOD POST recMovNJH 			DESCRIPTION 'Recebe Movimento NJH dos Projetos'	;
 										WSSYNTAX '/APIAterro/recMovNJH' ;
@@ -13,6 +18,11 @@ WSRESTFUL APIAterro DESCRIPTION "API GRAVAR PESAGENS ATERRO" FORMAT "application
 	WSMETHOD POST updMovNJH 			DESCRIPTION 'Atualiza Movimento NJH ja sincronizado (inclui se nao existir)'	;
 										WSSYNTAX '/APIAterro/updMovNJH' ;
 										PATH '/APIAterro/updMovNJH' ;
+										PRODUCES APPLICATION_JSON
+
+	WSMETHOD GET lstMovNJH 			DESCRIPTION 'Lista Movimentos NJH (filtros: cClvl, cDataDe, cDataAte, cCliente, cStatus)'	;
+										WSSYNTAX '/APIAterro/lstMovNJH' ;
+										PATH '/APIAterro/lstMovNJH' ;
 										PRODUCES APPLICATION_JSON
 
 	//WSMETHOD POST recDA3Cad 			DESCRIPTION 'Cadastro de Veículos'	;
@@ -109,6 +119,144 @@ WSMETHOD POST updMovNJH WSRECEIVE WSSERVICE APIAterro
 	::SetResponse(oResponse:toJson())
 
 Return .T.
+
+//-------------------------------------------------------------------
+// Listagem de Movimentos NJH (pesagens).
+// Filtros opcionais por querystring:
+//   cClvl    -> NJH_XCLVL  (igualdade)
+//   cDataDe  -> NJH_DATA >= (AAAAMMDD)
+//   cDataAte -> NJH_DATA <= (AAAAMMDD)
+//   cCliente -> NJH_XCLIEN (igualdade)
+//   cStatus  -> NJH_STATUS (um ou varios separados por virgula: 1,2)
+// Ex.: GET /APIAterro/lstMovNJH?cClvl=0102&cDataDe=20261201&cDataAte=20261207&cStatus=1,2
+// Os campos sao lidos da tabela posicionada pelo RECNO (evita problema
+// com campo memo na query) e devolvidos com os mesmos nomes usados no
+// recMovNJH/updMovNJH (datas no formato AAAAMMDD).
+//-------------------------------------------------------------------
+WSMETHOD GET lstMovNJH WSRECEIVE cClvl, cDataDe, cDataAte, cCliente, cStatus WSSERVICE APIAterro
+	Local oResponse	:= JsonObject():New()
+	Local aItens	:= {}
+	Local oItem		:= Nil
+	Local cAliasQ	:= GetNextAlias()
+	Local cWhere	:= ""
+	Local cClvlF	:= xQStr(Self:cClvl)
+	Local cDataDe	:= xQStr(Self:cDataDe)
+	Local cDataAte	:= xQStr(Self:cDataAte)
+	Local cCliF		:= xQStr(Self:cCliente)
+	Local cStatF	:= xQStr(Self:cStatus)
+	Local cIn		:= ""
+	Local aStatus	:= {}
+	Local nI		:= 0
+
+	xFilRefNJH()
+
+	::SetContentType('application/json')
+
+	// Validacao das datas (AAAAMMDD)
+	if (!Empty(cDataDe) .And. Empty(StoD(cDataDe))) .Or. (!Empty(cDataAte) .And. Empty(StoD(cDataAte)))
+		SetRestFault(400, EncodeUTF8("Data invalida. Informe cDataDe/cDataAte no formato AAAAMMDD"))
+		Return .F.
+	endif
+
+	if !Empty(cDataDe) .And. !Empty(cDataAte) .And. cDataDe > cDataAte
+		SetRestFault(400, EncodeUTF8("cDataDe maior que cDataAte"))
+		Return .F.
+	endif
+
+	if !Empty(cClvlF)
+		cWhere += " AND NJH.NJH_XCLVL = '" + cClvlF + "'"
+	endif
+	if !Empty(cDataDe)
+		cWhere += " AND NJH.NJH_DATA >= '" + cDataDe + "'"
+	endif
+	if !Empty(cDataAte)
+		cWhere += " AND NJH.NJH_DATA <= '" + cDataAte + "'"
+	endif
+	if !Empty(cCliF)
+		cWhere += " AND NJH.NJH_XCLIEN = '" + cCliF + "'"
+	endif
+	if !Empty(cStatF)
+		aStatus := StrTokArr(cStatF, ",")
+		for nI := 1 to Len(aStatus)
+			if !Empty(AllTrim(aStatus[nI]))
+				cIn += iif(Empty(cIn), "", ",") + "'" + AllTrim(aStatus[nI]) + "'"
+			endif
+		next nI
+		if !Empty(cIn)
+			cWhere += " AND NJH.NJH_STATUS IN (" + cIn + ")"
+		endif
+	endif
+	cWhere := "%" + cWhere + "%"
+
+	conout("Listando Movimentos APIAterro - lstMovNJH --> clvl "+cClvlF+" de "+cDataDe+" ate "+cDataAte+" cliente "+cCliF+" status "+cStatF)
+
+	BeginSql Alias cAliasQ
+		SELECT NJH.R_E_C_N_O_ AS RECNJH
+		  FROM %table:NJH% NJH
+		 WHERE NJH.%notDel%
+		   AND NJH.NJH_FILIAL = %xfilial:NJH%
+		   %exp:cWhere%
+		 ORDER BY NJH.NJH_DATA, NJH.NJH_XCLVL, NJH.NJH_CODPAV
+	EndSql
+
+	While (cAliasQ)->(!Eof())
+		NJH->(DbGoTo((cAliasQ)->RECNJH))
+
+		oItem := JsonObject():New()
+		oItem['RECNO']		:= (cAliasQ)->RECNJH
+		oItem['NJH_FILIAL']	:= AllTrim(NJH->NJH_FILIAL)
+		oItem['NJH_XCLVL']	:= AllTrim(NJH->NJH_XCLVL)
+		oItem['NJH_CODPAV']	:= AllTrim(NJH->NJH_CODPAV)
+		oItem['NJH_DATA']	:= DtoS(NJH->NJH_DATA)
+		oItem['NJH_CODENT']	:= AllTrim(NJH->NJH_CODENT)
+		oItem['NJH_LOJENT']	:= AllTrim(NJH->NJH_LOJENT)
+		oItem['NJH_NOMENT']	:= EncodeUTF8(AllTrim(NJH->NJH_NOMENT))
+		oItem['NJH_NLJENT']	:= EncodeUTF8(AllTrim(NJH->NJH_NLJENT))
+		oItem['NJH_CODPRO']	:= AllTrim(NJH->NJH_CODPRO)
+		oItem['NJH_DESPRO']	:= EncodeUTF8(AllTrim(NJH->NJH_DESPRO))
+		oItem['NJH_UM1PRO']	:= AllTrim(NJH->NJH_UM1PRO)
+		oItem['NJH_PLACA']	:= AllTrim(NJH->NJH_PLACA)
+		oItem['NJH_NOMMOT']	:= EncodeUTF8(AllTrim(NJH->NJH_NOMMOT))
+		oItem['NJH_DATPS1']	:= DtoS(NJH->NJH_DATPS1)
+		oItem['NJH_HORPS1']	:= AllTrim(NJH->NJH_HORPS1)
+		oItem['NJH_PESO1']	:= NJH->NJH_PESO1
+		oItem['NJH_MODPS1']	:= AllTrim(NJH->NJH_MODPS1)
+		oItem['NJH_DATPS2']	:= DtoS(NJH->NJH_DATPS2)
+		oItem['NJH_HORPS2']	:= AllTrim(NJH->NJH_HORPS2)
+		oItem['NJH_PESO2']	:= NJH->NJH_PESO2
+		oItem['NJH_MODPS2']	:= AllTrim(NJH->NJH_MODPS2)
+		oItem['NJH_PSSUBT']	:= NJH->NJH_PSSUBT
+		oItem['NJH_OBS']	:= EncodeUTF8(AllTrim(NJH->NJH_OBS))
+		oItem['NJH_STATUS']	:= AllTrim(NJH->NJH_STATUS)
+		oItem['NJH_XROTA']	:= AllTrim(NJH->NJH_XROTA)
+		oItem['NJH_XCLIEN']	:= AllTrim(NJH->NJH_XCLIEN)
+		oItem['NJH_XDTSIN']	:= DtoS(NJH->NJH_XDTSIN)
+		oItem['NJH_XSINC']	:= AllTrim(NJH->NJH_XSINC)
+
+		aAdd(aItens, oItem)
+		(cAliasQ)->(DbSkip())
+	EndDo
+	(cAliasQ)->(DbCloseArea())
+
+	oResponse['status']		:= 200
+	oResponse['total']		:= Len(aItens)
+	oResponse['items']		:= aItens
+
+	::SetResponse(oResponse:toJson())
+
+Return .T.
+
+//-------------------------------------------------------------------
+// Le um parametro da querystring: vazio se nao vier, sem espacos e
+// com aspas simples removidas (o valor e concatenado no SQL)
+//-------------------------------------------------------------------
+Static Function xQStr(xVal)
+
+	if ValType(xVal) != "C"
+		Return ""
+	endif
+
+Return StrTran(AllTrim(xVal), "'", "")
 
 //-------------------------------------------------------------------
 // Define a filial de referencia da empresa logada

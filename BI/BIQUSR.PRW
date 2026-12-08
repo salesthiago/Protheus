@@ -28,10 +28,11 @@ Return Nil
 Static Function xQ(cVal)
 Return "'" + cVal + "'"
 
-// Expressao TRIM(<alias>.<coluna>) se a coluna existir na tabela, senao texto vazio
+// Expressao TRIM(<alias>.<coluna>) se a coluna existir na tabela, senao texto vazio.
+// CAST antes do TRIM: algumas colunas de sistema sao numericas (ex.: USR_NIVEL float) e o TRIM do SQL Server so aceita texto.
 Static Function xCol(cTab, cAli, cCampo)
 	If U_BIHASCOL(cTab, cCampo)
-		Return "TRIM(" + cAli + "." + cCampo + ")"
+		Return "TRIM(CAST(" + cAli + "." + cCampo + " AS VARCHAR(250)))"
 	EndIf
 Return "CAST('' AS VARCHAR(1))"
 
@@ -84,18 +85,20 @@ Static Function qUSR02(oPar)
 Return {cQ, "1, 2"}
 
 // USR03 - historico de acesso: TOTVS_AUDIT agregado por dia, hora, usuario (e modulo, se a auditoria tiver a coluna).
-// ADT_DATA = AAAAMMDDHHMMSS. N = registros de auditoria na hora; PRI/ULT = primeiro e ultimo registro.
+// ADT_DATA = AAAAMMDDHHMMSS (com ou sem separadores). N = registros de auditoria na hora; PRI/ULT = primeiro e ultimo registro.
 Static Function qUSR03(oPar)
 	Local cQ   := ""
 	Local cMod := xPrim("TOTVS_AUDIT", {"ADT_MODULO", "ADT_MODULE", "ADT_MOD"})
 	Local cExp := iif(Empty(cMod), "", "TRIM(CAST(A." + cMod + " AS VARCHAR(20)))")
+	// ADT_DATA pode vir com separador (ex.: 20261201-10:20:00): so os digitos, para DIA/HORA cairem certo
+	Local cDig := "REPLACE(REPLACE(REPLACE(REPLACE(A.ADT_DATA, '-', ''), ' ', ''), ':', ''), '/', '')"
 
-	cQ += "SELECT SUBSTRING(A.ADT_DATA, 1, 8) DIA, SUBSTRING(A.ADT_DATA, 9, 2) HORA, TRIM(A.ADT_USER) ID, "
+	cQ += "SELECT SUBSTRING(" + cDig + ", 1, 8) DIA, SUBSTRING(" + cDig + ", 9, 2) HORA, TRIM(A.ADT_USER) ID, "
 	cQ += iif(Empty(cExp), "CAST('' AS VARCHAR(1))", cExp) + " MODULO, "
 	cQ += "COUNT(*) N, MIN(A.ADT_DATA) PRI, MAX(A.ADT_DATA) ULT "
 	cQ += "FROM TOTVS_AUDIT A "
 	cQ += "WHERE A.D_E_L_E_T_ = ' ' AND A.ADT_DATA >= " + xQ(oPar["desde"]) + " "
-	cQ += "GROUP BY SUBSTRING(A.ADT_DATA, 1, 8), SUBSTRING(A.ADT_DATA, 9, 2), TRIM(A.ADT_USER)"
+	cQ += "GROUP BY SUBSTRING(" + cDig + ", 1, 8), SUBSTRING(" + cDig + ", 9, 2), TRIM(A.ADT_USER)"
 	cQ += iif(Empty(cExp), "", ", " + cExp)
 
 Return {cQ, "1, 2, 3, 4"}

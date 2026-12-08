@@ -22,6 +22,9 @@ agrupados por folha (varios tickets na mesma pagina); com Copias maior que 1
 cada ticket comeca em uma folha propria, repetido "Copias" vezes. O cabecalho
 impresso (titulo/CNPJ/endereco) muda de acordo com o Centro de Custo
 (NJH_XCLVL) de cada ticket.
+Excecao: tickets de Cidade Ocidental (Centro de Custo 0202) sao impressos no
+layout proprio da unidade, identico ao QPES001 da pasta "Cidade Ocidental"
+(uma folha por ticket com 3 vias em linhas), ignorando o parametro Copias.
 
 Alem da impressao/PDF do ticket (layout fixo), o usuario pode optar por gerar
 uma planilha (parametro Tipo de Saida = Excel), que lista os tickets
@@ -89,7 +92,7 @@ Static Function AjustaSX1(cPerg)
 	Local nTPro := TamSX3("NJH_CODPRO")[1]
 	Local nTTk  := TamSX3("NJH_CODPAV")[1]
 
-	// {X1_GRUPO,X1_ORDEM,X1_PERGUNTE,X1_PERSPA,X1_PERENG,X1_VARIAVL,X1_TIPO,X1_TAM,X1_DEC,X1_PRESEL,X1_GSC,X1_VALID,X1_VAR01,X1_DEF01,X1_DEF02,X1_DEF03,X1_F3,X1_DEF04}
+	// {X1_GRUPO,X1_ORDEM,X1_PERGUNTE,X1_PERSPA,X1_PERENG,X1_VARIAVL,X1_TIPO,X1_TAM,X1_DEC,X1_PRESEL,X1_GSC,X1_VALID,X1_VAR01,X1_DEF01,X1_DEF02,X1_DEF03,X1_F3,X1_DEF04[,X1_DEF05]}
 	aAdd(aRegs, {cPerg,"01","Centro Custo De    ","Centro Custo De    ","Centro Custo De    ","mv_ch1","C",15,0,0,"G","","mv_par01","","","","",""})
 	aAdd(aRegs, {cPerg,"02","Centro Custo Ate   ","Centro Custo Ate   ","Centro Custo Ate   ","mv_ch2","C",15,0,0,"G","","mv_par02","ZZZZZZZZZZZZZZZ","","","",""})
 	aAdd(aRegs, {cPerg,"03","Data De            ","Data De            ","Data De            ","mv_ch3","D", 8,0,0,"G","","mv_par03","","","","",""})
@@ -98,7 +101,7 @@ Static Function AjustaSX1(cPerg)
 	aAdd(aRegs, {cPerg,"06","Status Ate         ","Status Ate         ","Status Ate         ","mv_ch6","C", 1,0,0,"G","","mv_par06","4","","","",""})
 	aAdd(aRegs, {cPerg,"07","Copias             ","Copias             ","Copias             ","mv_ch7","N", 2,0,0,"G","","mv_par07","1","","","",""})
 	aAdd(aRegs, {cPerg,"08","Tipo de Saida      ","Tipo de Saida      ","Tipo de Saida      ","mv_ch8","N", 1,0,1,"C","","mv_par08","Ticket (Impressao/PDF)","Planilha (Excel)","","",""})
-	aAdd(aRegs, {cPerg,"09","Unidade p/ Cabecalho","Unidade p/ Cabecalho","Unidade p/ Cabecalho","mv_ch9","N", 1,0,3,"C","","mv_par09","Aparecida de Goiania","Trindade","Paracatu","","Ituiutaba"})
+	aAdd(aRegs, {cPerg,"09","Unidade p/ Cabecalho","Unidade p/ Cabecalho","Unidade p/ Cabecalho","mv_ch9","N", 1,0,3,"C","","mv_par09","Aparecida de Goiania","Trindade","Paracatu","","Ituiutaba","Cidade Ocidental"})
 	// Produto opcional: vazio = todos. F3 SB1 = lupa da consulta padrao de produtos
 	aAdd(aRegs, {cPerg,"10","Produto            ","Produto            ","Produto            ","mv_cha","C",nTPro,0,0,"G","Vazio() .Or. ExistCpo('SB1')","mv_par10","","","","SB1",""})
 	// Numero do Ticket (NJH_CODPAV) De/Ate: vazio = sem limite
@@ -132,6 +135,14 @@ Static Function AjustaSX1(cPerg)
 			Replace SX1->X1_DEF03    With aRegs[nX][16]
 			Replace SX1->X1_DEF04    With aRegs[nX][18]
 			Replace SX1->X1_F3       With aRegs[nX][17]
+			If Len(aRegs[nX]) >= 19
+				Replace SX1->X1_DEF05 With aRegs[nX][19]
+			EndIf
+			MsUnlock("SX1")
+		ElseIf Len(aRegs[nX]) >= 19 .And. AllTrim(SX1->X1_DEF05) <> aRegs[nX][19]
+			// Pergunta ja existente (ex.: Unidade p/ Cabecalho): inclui a 5a opcao
+			RecLock("SX1", .F.)
+			Replace SX1->X1_DEF05 With aRegs[nX][19]
 			MsUnlock("SX1")
 		EndIf
 	Next nX
@@ -322,6 +333,18 @@ static Function QPES002I(lEnd, cIdent, oPrinter)
 
         NJH->(dbGoTo((cAliasTop)->NJHRECNO))
 
+        // Cidade Ocidental (CC 0202): layout identico ao QPES001 da unidade
+        // (3 vias em linhas, uma folha propria por ticket)
+        If QP2CCusto() == "0202"
+            If nNaPag > 0
+                oPrinter:EndPage()
+                nNaPag := 0
+            EndIf
+            QP2FolhaCO(oPrinter)
+            (cAliasTop)->(dbSkip())
+            Loop
+        EndIf
+
         // Modo "Copias > 1": cada ticket comeca numa folha nova
         If !lAgrupa .And. nNaPag > 0
             oPrinter:EndPage()
@@ -362,6 +385,31 @@ static Function QPES002I(lEnd, cIdent, oPrinter)
 
 Return
 
+/*/{Protheus.doc} QP2CCusto
+Retorna o Centro de Custo (NJH_XCLVL) do NJH posicionado. Se o ticket estiver
+sem Centro de Custo (bases locais, antes da sincronizacao com a producao), usa
+a unidade escolhida na pergunta "Unidade p/ Cabecalho" (mv_par09).
+@type Static Function
+@return cXclvl Character, Centro de Custo do ticket
+/*/
+//=============================================================================
+Static Function QP2CCusto()
+//=============================================================================
+	Local cXclvl := AllTrim(NJH->NJH_XCLVL)
+
+	// Ticket sem Centro de Custo: usa a unidade informada nas perguntas
+	If Empty(cXclvl)
+		Do Case
+		Case mv_par09 == 1 ; cXclvl := "0102" // Aparecida de Goiania
+		Case mv_par09 == 2 ; cXclvl := "0121" // Trindade
+		Case mv_par09 == 3 ; cXclvl := "0606" // Paracatu
+		Case mv_par09 == 4 ; cXclvl := "9001" // Ituiutaba
+		Case mv_par09 == 5 ; cXclvl := "0202" // Cidade Ocidental
+		EndCase
+	EndIf
+
+Return cXclvl
+
 /*/{Protheus.doc} QP2Cabec
 Retorna o cabecalho (titulo/CNPJ/endereco/cidade) do ticket de acordo com o
 Centro de Custo (NJH_XCLVL) do NJH posicionado. Se o ticket estiver sem
@@ -373,18 +421,8 @@ unidade escolhida na pergunta "Unidade p/ Cabecalho" (mv_par09).
 //=============================================================================
 Static Function QP2Cabec()
 //=============================================================================
-	Local cXclvl := AllTrim(NJH->NJH_XCLVL)
+	Local cXclvl := QP2CCusto()
 	Local aCab   := {}
-
-	// Ticket sem Centro de Custo: usa a unidade informada nas perguntas
-	If Empty(cXclvl)
-		Do Case
-		Case mv_par09 == 1 ; cXclvl := "0102" // Aparecida de Goiania
-		Case mv_par09 == 2 ; cXclvl := "0121" // Trindade
-		Case mv_par09 == 3 ; cXclvl := "0606" // Paracatu
-		Case mv_par09 == 4 ; cXclvl := "9001" // Ituiutaba
-		EndCase
-	EndIf
 
 	Do Case
 	Case cXclvl == "0102"
@@ -515,6 +553,117 @@ Static Function QP2Via(oPrinter, nT0)
     QP2Cen(oPrinter, nY+30, 180,  760,  "Operador",  oFAs, 18)
     QP2Cen(oPrinter, nY+30, 980,  1560, "Fiscal",    oFAs, 18)
     QP2Cen(oPrinter, nY+30, 1800, 2380, "Motorista", oFAs, 18)
+
+Return
+
+/*/{Protheus.doc} QP2FolhaCO
+Imprime o ticket do NJH posicionado no layout de Cidade Ocidental (CC 0202),
+identico ao QPES001 da pasta "Cidade Ocidental": uma folha por ticket, com 3
+vias em linhas (cabecalho + dados + pesos + observacao/rota + assinaturas),
+separadas por uma linha horizontal. Usado somente para Cidade Ocidental.
+@type Static Function
+/*/
+//=============================================================================
+Static Function QP2FolhaCO(oPrinter)
+//=============================================================================
+    Local nVezes     := 1
+    Local nLi        := 15
+    Local nMaxCol    := 2500
+    Local cNomComUsr := AllTrim(NJH->NJH_XUSER)
+    Local oFontC     := TFont():New('Arial',,12,.T.)
+    Local oFontCN    := TFont():New('Arial',,12,.T.,.T.)
+    Local oFont16    := TFont():New('Arial',,16,.T.,.T.)
+    Local oFont14    := TFont():New('Arial',,14,.T.)
+
+    oPrinter:StartPage()
+
+    For nVezes := 1 To 3
+
+        // -------- cabecalho (CabecOp do QPES001 de Cidade Ocidental) --------
+        nLi += 20
+        oPrinter:Say(nLi,0450,"QUEBEC CONSTRUÇÕES E TECNOLOGIA AMBIENTAL S/A", oFont16)
+        nLi += 50
+        oPrinter:Say(nLi,0580,"AREA QUINHO GLEBA 01C COM 9 HECT. 02", oFont14)
+        nLi += 45
+        oPrinter:Say(nLi,0580,"CNPJ: 26.921.551/0002-62 INSC. 104232013", oFont14)
+        nLi += 45
+        oPrinter:Say(nLi,0530,"CEP 72.880-000 - CIDADE OCIDADENTAL - GOIAS", oFont14)
+        nLi += 45
+        oPrinter:Line( nLi,0020, nLi, nMaxCol-10,, "-1")
+        nLi += 35
+        oPrinter:Say(nLi,0010,"SAÍDA DE VEÍCULO - RECEBIMENTO", oFont16)
+        oPrinter:Say(nLi,1200,"Ticket de Pesagem Nº "+NJH->NJH_CODPAV, oFont16)
+        nLi += 50
+
+        // -------- dados da pesagem --------
+        oPrinter:Say(nLi,0010,"Placa:"               ,oFontC)
+        oPrinter:Say(nLi,0350,NJH->NJH_PLACA         ,oFontCN)
+        nLi += 45
+
+        oPrinter:Say(nLi,0010,"Data Entrada:"        ,oFontC)
+        oPrinter:Say(nLi,0350,dToc(NJH->NJH_DATPS1)  ,oFontCN)
+        oPrinter:Say(nLi,0900,"Hora Entrada:"        ,oFontC)
+        oPrinter:Say(nLi,1300,NJH->NJH_HORPS1        ,oFontCN)
+        nLi += 45
+
+        oPrinter:Say(nLi,0010,"Data Saída:"          ,oFontC)
+        oPrinter:Say(nLi,0350,dtoc(NJH->NJH_DATPS2)  ,oFontCN)
+        oPrinter:Say(nLi,0900,"Hora Saída:"          ,oFontC)
+        oPrinter:Say(nLi,1300,NJH->NJH_HORPS2        ,oFontCN)
+        nLi += 45
+
+        oPrinter:Say(nLi,0010,"Operador:"            ,oFontC)
+        oPrinter:Say(nLi,0350,cNomComUsr             ,oFontCN)
+        nLi += 45
+
+        oPrinter:Say(nLi,0010,"Motorista:"           ,oFontC)
+        oPrinter:Say(nLi,0350,NJH->NJH_NOMMOT        ,oFontCN)
+        nLi += 45
+
+        oPrinter:Say(nLi,0010,"Produto:"             ,oFontC)
+        oPrinter:Say(nLi,0350,NJH->NJH_DESPRO        ,oFontCN)
+        nLi += 45
+
+        // No QPES001 de Cidade Ocidental o nome do fornecedor nao e impresso
+        oPrinter:Say(nLi,0010,"Fornecedor:"          ,oFontC)
+        nLi += 45
+
+        oPrinter:Say(nLi,0010,"Cliente:"             ,oFontC)
+        oPrinter:Say(nLi,0350,NJH->NJH_XCLIEN        ,oFontCN)
+        nLi += 75
+
+        // -------- pesos --------
+        oPrinter:Say(nLi,0010,"Peso Entrada:"        ,oFontC)
+        oPrinter:Say(nLi,0350,Transform(NJH->NJH_PESO1, "@E 999,999")+ " KG"  ,oFontCN)
+        nLi += 45
+
+        oPrinter:Say(nLi,0010,"Peso Saída:"          ,oFontC)
+        oPrinter:Say(nLi,0350,Transform(NJH->NJH_PESO2, "@E 999,999")+ " KG"  ,oFontCN)
+        nLi += 45
+
+        oPrinter:Say(nLi,0010,"Peso Líquido:"        ,oFontC)
+        oPrinter:Say(nLi,0350,Transform(NJH->NJH_PSSUBT, "@E 999,999")+ " KG" ,oFontCN)
+        nLi += 65
+
+        // -------- observacao / rota --------
+        oPrinter:Say(nLi,0010,"Observação:"          ,oFontC)
+        oPrinter:Say(nLi,1600,"ROTA:"                ,oFontC)
+        oPrinter:Say(nLi,0350,NJH->NJH_OBS           ,oFontCN)
+        oPrinter:Say(nLi,1700,NJH->NJH_XROTA         ,oFontCN)
+        nLi += 50*3
+
+        // -------- assinaturas --------
+        oPrinter:Say(nLi,0010,"_______________________________",oFontCN)
+        oPrinter:Say(nLi,0800,"_______________________________",oFontCN)
+        oPrinter:Say(nLi,1500,"_______________________________",oFontCN)
+        nLi += 45
+        nLi += 45
+
+        oPrinter:Line( nLi,0020, nLi, nMaxCol-10,, "-1")
+        nLi += 45 * 2
+    Next nVezes
+
+    oPrinter:EndPage()
 
 Return
 

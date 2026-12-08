@@ -509,10 +509,10 @@
             "name": "txt_001",
             "multilineTextboxSpec": {
               "lines": [
-                "## Contas a pagar",
-                "**Como ler:** os títulos **provisórios (PR)** são previsões e ficam separados do saldo **efetivo**. O *aging* mostra quanto do saldo está vencido e há quanto tempo.",
-                "O **HHI** mede a concentração da dívida por fornecedor (0 a 10.000; acima de 2.500 = alta). O **Pareto** mostra quantos fornecedores somam 80% do saldo (classe A).",
-                "**Filtros:** o período vale para o vencimento dos títulos em aberto e para a data dos pagamentos. O centro de custo é o principal do título (o de maior valor no rateio)."
+                "## Contas a pagar\n",
+                "**Como ler:** os títulos **provisórios (PR)** são previsões e ficam separados do saldo **efetivo**. O *aging* mostra quanto do saldo está vencido e há quanto tempo.\n",
+                "O **HHI** mede a concentração da dívida por fornecedor (0 a 10.000; acima de 2.500 = alta). O **Pareto** mostra quantos fornecedores somam 80% do saldo (classe A).\n",
+                "**Filtros:** o período vale para o vencimento dos títulos em aberto e para a data dos pagamentos. O centro de custo é o principal do título (o de maior valor no rateio).\n"
               ]
             }
           },

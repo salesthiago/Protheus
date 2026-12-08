@@ -854,9 +854,9 @@
             "name": "txt_021",
             "multilineTextboxSpec": {
               "lines": [
-                "## Fila de aprovação de pedidos",
-                "Entram na fila só os **aprovadores de fato**: quem está no **grupo de aprovação (SAL)** do pedido como aprovador (vistador fica de fora) e, quando o grupo **considera os limites** (AL_AUTOLIM = Sim), só com o **valor do pedido dentro da alçada** dele.",
-                "Só conta o **nível atual** do pedido: enquanto o nível anterior não libera, o pedido não aparece para o aprovador do nível acima. O que fica de fora aparece na tabela de conferência no fim da página. **Datas:** filtram pela emissão do pedido. **Centro de custo:** o pedido entra quando tem algum item naquele CC."
+                "## Fila de aprovação de pedidos\n",
+                "Entram na fila só os **aprovadores de fato**: quem está no **grupo de aprovação (SAL)** do pedido como aprovador (vistador fica de fora) e, quando o grupo **considera os limites** (AL_AUTOLIM = Sim), só com o **valor do pedido dentro da alçada** dele.\n",
+                "Só conta o **nível atual** do pedido: enquanto o nível anterior não libera, o pedido não aparece para o aprovador do nível acima. O que fica de fora aparece na tabela de conferência no fim da página. **Datas:** filtram pela emissão do pedido. **Centro de custo:** o pedido entra quando tem algum item naquele CC.\n"
               ]
             }
           },
@@ -2466,9 +2466,9 @@
             "name": "txt_037",
             "multilineTextboxSpec": {
               "lines": [
-                "## Solicitações, pedidos e notas",
-                "**Lead time:** dias entre a solicitação de compra e o pedido. A **mediana** mostra o caso típico; o **P90**, os 10% mais lentos. Se o P90 se afasta da mediana, há gargalo em casos específicos.",
-                "**Filtros:** o período vale para a emissão da SC, a emissão do pedido (lead time) e a digitação da nota. O centro de custo é o do item (na nota, o do documento)."
+                "## Solicitações, pedidos e notas\n",
+                "**Lead time:** dias entre a solicitação de compra e o pedido. A **mediana** mostra o caso típico; o **P90**, os 10% mais lentos. Se o P90 se afasta da mediana, há gargalo em casos específicos.\n",
+                "**Filtros:** o período vale para a emissão da SC, a emissão do pedido (lead time) e a digitação da nota. O centro de custo é o do item (na nota, o do documento).\n"
               ]
             }
           },
