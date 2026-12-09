@@ -1,8 +1,8 @@
 #include 'protheus.ch'
 
 /*/{Protheus.doc} BIQRH
-Consultas do BI - 5. Folha agregada (FOL), 6. RH por pessoa (RHU) e
-7. Medicina do trabalho (MED).
+Consultas do BI - 5. Folha agregada (FOL), 6. RH por pessoa (RHU),
+7. Medicina do trabalho (MED) e 8. Ponto eletronico (PON).
 Chamado por APIBI.PRW. Retorna {cSql, cOrdem} ou uma string com a mensagem de erro.
 
 Nao le CPF/PIS/RG/endereco/contato/nascimento.
@@ -44,6 +44,8 @@ User Function BIQRH(cId, oPar)
 	Case cId == "MED04" ; Return qMED04(oPar)
 	Case cId == "MED05" ; Return qMED05(oPar)
 	Case cId == "MED06" ; Return qMED06(oPar)
+	Case cId == "PON01" ; Return qPON01(oPar)
+	Case cId == "PON02" ; Return qPON02(oPar)
 	EndCase
 
 Return Nil
@@ -377,3 +379,63 @@ Static Function qMED06(oPar)
 	cQ += "WHERE C.D_E_L_E_T_ = ' '"
 
 Return {cQ, "C.TNC_DTACID, C.R_E_C_N_O_"}
+
+//=============================================================================
+// 8. PONTO ELETRONICO (marcacoes importadas e apuradas no SIGAPON)
+//=============================================================================
+
+// Horas do ponto vem em sexagesimal (1.30 = 1h30): converte para horas decimais
+Static Function xHora(cCampo)
+Return "(FLOOR(" + cCampo + ") + (" + cCampo + " - FLOOR(" + cCampo + ")) * 100.0 / 60)"
+
+// Parte da consulta de apontamentos para SPC (periodo aberto) ou SPH (periodos fechados).
+// Evento efetivo: o informado (xx_PDI/xx_QUANTI) quando houver, senao o calculado (xx_PD/xx_QUANTC).
+// Abono (xx_QTABONO) e devolvido a parte, para o BI descontar das horas.
+Static Function xPonTab(cAlias, cPre, cDesde)
+	Local cTab := xT(cAlias)
+	Local lInf := U_BIHASCOL(cTab, cPre + "_PDI") .And. U_BIHASCOL(cTab, cPre + "_QUANTI")
+	Local lAbo := U_BIHASCOL(cTab, cPre + "_QTABONO")
+	Local cPd  := "TRIM(" + cPre + "_PD)"
+	Local cQt  := cPre + "_QUANTC"
+	Local cQ   := ""
+
+	If lInf
+		cPd := "CASE WHEN TRIM(" + cPre + "_PDI) <> '' THEN TRIM(" + cPre + "_PDI) ELSE TRIM(" + cPre + "_PD) END"
+		cQt := "CASE WHEN TRIM(" + cPre + "_PDI) <> '' THEN " + cPre + "_QUANTI ELSE " + cPre + "_QUANTC END"
+	EndIf
+
+	cQ += "SELECT TRIM(" + cPre + "_FILIAL) FIL, TRIM(" + cPre + "_MAT) MAT, SUBSTRING(" + cPre + "_DATA, 1, 6) YM, "
+	cQ += "TRIM(" + cPre + "_CC) CC, " + cPd + " PD, " + xHora(cQt) + " H, "
+	cQ += iif(lAbo, xHora(cPre + "_QTABONO"), "0") + " AB "
+	cQ += "FROM " + cTab + " WHERE D_E_L_E_T_ = ' ' AND " + cPre + "_DATA >= " + xQ(cDesde)
+
+Return cQ
+
+// PON01 - apontamentos por filial/matricula/mes/CC/evento (sem nome), horas decimais
+Static Function qPON01(oPar)
+	Local cQ := ""
+
+	cQ += "SELECT FIL, MAT, YM, CC, PD, SUM(H) H, SUM(AB) AB, COUNT(*) N FROM ( "
+	cQ += xPonTab("SPC", "PC", oPar["desde"]) + " UNION ALL "
+	cQ += xPonTab("SPH", "PH", oPar["desde"])
+	cQ += ") X GROUP BY FIL, MAT, YM, CC, PD"
+
+Return {cQ, "1, 2, 3, 4, 5"}
+
+// PON02 - eventos do ponto (SP9) com a verba da folha e o percentual dela (SRV)
+Static Function qPON02(oPar)
+	Local cQ   := ""
+	Local lFol := U_BIHASCOL(xT("SP9"), "P9_CODFOL")
+	Local cPer := iif(lFol .And. U_BIHASCOL(xT("SRV"), "RV_PERC"), "MAX(V.RV_PERC)", "0")
+
+	cQ += "SELECT TRIM(P.P9_CODIGO) PD, MAX(TRIM(P.P9_DESC)) D, "
+	cQ += "MAX(" + U_BICOL("SP9", "P9_IDPON", "TRIM(P.P9_IDPON)") + ") ID, "
+	cQ += "MAX(" + U_BICOL("SP9", "P9_CLASEV", "TRIM(P.P9_CLASEV)") + ") CLA, "
+	cQ += "MAX(" + U_BICOL("SP9", "P9_CODFOL", "TRIM(P.P9_CODFOL)") + ") VERBA, " + cPer + " PERC "
+	cQ += "FROM " + xT("SP9") + " P "
+	If lFol
+		cQ += "LEFT JOIN " + xT("SRV") + " V ON V.D_E_L_E_T_ = ' ' AND V.RV_COD = P.P9_CODFOL "
+	EndIf
+	cQ += "WHERE P.D_E_L_E_T_ = ' ' GROUP BY TRIM(P.P9_CODIGO)"
+
+Return {cQ, "1"}

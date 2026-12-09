@@ -4,7 +4,7 @@
       "name": "rh_kpi",
       "displayName": "Pessoas - KPIs",
       "queryLines": [
-        "WITH q AS (SELECT sum(N) AS headcount, sum(CASE WHEN SIT = 'A' THEN N ELSE 0 END) AS afastados, sum(CASE WHEN SIT = 'F' THEN N ELSE 0 END) AS em_ferias FROM quebec.gold.vw_rh_quadro WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo)), d AS (SELECT sum(ADM) AS adm_periodo, sum(DEM) AS dem_periodo FROM quebec.gold.vw_rh_adm_dem WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND mes BETWEEN date_trunc('MONTH', :data_inicio) AND :data_fim) SELECT q.*, d.*, try_divide(d.dem_periodo, q.headcount) AS turnover_periodo, try_divide(q.afastados, q.headcount) AS pct_afastados FROM q CROSS JOIN d"
+        "WITH q AS (SELECT sum(N) AS headcount, sum(CASE WHEN SIT = 'A' THEN N ELSE 0 END) AS afastados, sum(CASE WHEN SIT = 'F' THEN N ELSE 0 END) AS em_ferias FROM quebec.gold.vw_rh_quadro WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo)), d AS (SELECT sum(ADM) AS adm_periodo, sum(DEM) AS dem_periodo FROM quebec.gold.vw_rh_adm_dem WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND mes BETWEEN date_trunc('MONTH', :data_inicio) AND :data_fim), a AS (SELECT coalesce(sum(custo_absenteismo), 0) AS custo_absenteismo, coalesce(sum(dias_empresa), 0) AS dias_absenteismo FROM quebec.gold.vw_med_atestados WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_inicio BETWEEN :data_inicio AND :data_fim) SELECT q.*, d.*, a.*, try_divide(d.dem_periodo, q.headcount) AS turnover_periodo, try_divide(q.afastados, q.headcount) AS pct_afastados FROM q CROSS JOIN d CROSS JOIN a"
       ],
       "parameters": [
         {
@@ -250,7 +250,7 @@
       "name": "med_mes",
       "displayName": "Saúde - por mês",
       "queryLines": [
-        "WITH a AS (SELECT date_trunc('MONTH', dt_inicio) AS mes, count(*) AS atestados, sum(coalesce(datediff(dt_fim, dt_inicio) + 1, 1)) AS dias_atestado FROM quebec.gold.vw_med_atestados WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_inicio BETWEEN :data_inicio AND :data_fim GROUP BY 1), c AS (SELECT date_trunc('MONTH', dt_acidente) AS mes, count(*) AS acidentes, count_if(com_afastamento) AS acidentes_com_afastamento FROM quebec.gold.vw_med_acidentes WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_acidente BETWEEN :data_inicio AND :data_fim GROUP BY 1) SELECT coalesce(a.mes, c.mes) AS mes, coalesce(atestados, 0) AS atestados, coalesce(dias_atestado, 0) AS dias_atestado, coalesce(acidentes, 0) AS acidentes, coalesce(acidentes_com_afastamento, 0) AS acidentes_com_afastamento FROM a FULL OUTER JOIN c ON a.mes = c.mes ORDER BY mes"
+        "WITH a AS (SELECT date_trunc('MONTH', dt_inicio) AS mes, count(*) AS atestados, sum(dias) AS dias_atestado, sum(custo_absenteismo) AS custo_absenteismo FROM quebec.gold.vw_med_atestados WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_inicio BETWEEN :data_inicio AND :data_fim GROUP BY 1), c AS (SELECT date_trunc('MONTH', dt_acidente) AS mes, count(*) AS acidentes, count_if(com_afastamento) AS acidentes_com_afastamento FROM quebec.gold.vw_med_acidentes WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_acidente BETWEEN :data_inicio AND :data_fim GROUP BY 1) SELECT coalesce(a.mes, c.mes) AS mes, coalesce(atestados, 0) AS atestados, coalesce(dias_atestado, 0) AS dias_atestado, coalesce(custo_absenteismo, 0) AS custo_absenteismo, coalesce(acidentes, 0) AS acidentes, coalesce(acidentes_com_afastamento, 0) AS acidentes_com_afastamento FROM a FULL OUTER JOIN c ON a.mes = c.mes ORDER BY mes"
       ],
       "parameters": [
         {
@@ -319,7 +319,76 @@
       "name": "med_cid",
       "displayName": "Saúde - diagnósticos",
       "queryLines": [
-        "SELECT diagnostico, count(*) AS atestados, sum(coalesce(datediff(dt_fim, dt_inicio) + 1, 1)) AS dias FROM quebec.gold.vw_med_atestados WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_inicio BETWEEN :data_inicio AND :data_fim GROUP BY diagnostico ORDER BY atestados DESC LIMIT 10"
+        "SELECT diagnostico, count(*) AS atestados, sum(dias) AS dias, sum(custo_absenteismo) AS custo_absenteismo FROM quebec.gold.vw_med_atestados WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_inicio BETWEEN :data_inicio AND :data_fim GROUP BY diagnostico ORDER BY atestados DESC LIMIT 10"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "med_abs_cc",
+      "displayName": "Saúde - absenteísmo por CC",
+      "queryLines": [
+        "SELECT centro_custo, sum(custo_absenteismo) AS custo_absenteismo, sum(dias_empresa) AS dias, count(*) AS atestados FROM quebec.gold.vw_med_atestados WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_inicio BETWEEN :data_inicio AND :data_fim GROUP BY centro_custo ORDER BY custo_absenteismo DESC LIMIT 15"
       ],
       "parameters": [
         {
@@ -388,20 +457,848 @@
       "name": "rh_ccs",
       "displayName": "Centros de custo (opções do filtro)",
       "queryLines": [
-        "SELECT centro_custo FROM (SELECT 'Todos' AS centro_custo UNION SELECT centro_custo FROM quebec.gold.vw_rh_quadro UNION SELECT centro_custo FROM quebec.gold.vw_rh_adm_dem UNION SELECT centro_custo FROM quebec.gold.vw_rh_folha UNION SELECT centro_custo FROM quebec.gold.vw_med_atestados UNION SELECT centro_custo FROM quebec.gold.vw_med_acidentes) WHERE centro_custo IS NOT NULL ORDER BY CASE WHEN centro_custo = 'Todos' THEN 0 ELSE 1 END, centro_custo"
+        "SELECT centro_custo FROM (SELECT 'Todos' AS centro_custo UNION SELECT centro_custo FROM quebec.gold.vw_rh_quadro UNION SELECT centro_custo FROM quebec.gold.vw_rh_adm_dem UNION SELECT centro_custo FROM quebec.gold.vw_rh_folha UNION SELECT centro_custo FROM quebec.gold.vw_med_atestados UNION SELECT centro_custo FROM quebec.gold.vw_med_acidentes UNION SELECT centro_custo FROM quebec.gold.vw_rh_custo) WHERE centro_custo IS NOT NULL ORDER BY CASE WHEN centro_custo = 'Todos' THEN 0 ELSE 1 END, centro_custo"
+      ]
+    },
+    {
+      "name": "pon_kpi",
+      "displayName": "Ponto - totais",
+      "queryLines": [
+        "WITH p AS (SELECT coalesce(sum(CASE WHEN classe = 'Hora extra' THEN horas END), 0) AS he_horas, coalesce(sum(CASE WHEN classe = 'Hora extra' THEN valor END), 0) AS he_valor, coalesce(sum(CASE WHEN classe = 'Atraso' THEN horas END), 0) AS atraso_horas, coalesce(sum(CASE WHEN classe = 'Atraso' THEN valor END), 0) AS atraso_valor, coalesce(sum(CASE WHEN classe = 'Falta' THEN horas END), 0) AS falta_horas, coalesce(sum(CASE WHEN classe = 'Falta' THEN valor END), 0) AS falta_valor, coalesce(sum(CASE WHEN classe = 'Saída antecipada' THEN valor END), 0) AS saida_valor FROM quebec.gold.vw_pon_apontamentos WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND mes BETWEEN date_trunc('MONTH', :data_inicio) AND :data_fim), a AS (SELECT coalesce(sum(custo_absenteismo), 0) AS atestado_valor FROM quebec.gold.vw_med_atestados WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_inicio BETWEEN :data_inicio AND :data_fim) SELECT p.*, a.atestado_valor + p.atraso_valor + p.falta_valor + p.saida_valor AS absenteismo_total FROM p CROSS JOIN a"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "med_abs_kpi",
+      "displayName": "Atestados - totais",
+      "queryLines": [
+        "SELECT coalesce(sum(custo_absenteismo), 0) AS atestado_valor, coalesce(sum(dias_empresa), 0) AS atestado_dias, count(*) AS atestados FROM quebec.gold.vw_med_atestados WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_inicio BETWEEN :data_inicio AND :data_fim"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "pon_mes",
+      "displayName": "Ponto - por mês",
+      "queryLines": [
+        "SELECT mes, classe AS tipo, sum(horas) AS horas, sum(valor) AS valor FROM quebec.gold.vw_pon_apontamentos WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND mes BETWEEN date_trunc('MONTH', :data_inicio) AND :data_fim AND classe <> 'Outros' GROUP BY mes, classe UNION ALL SELECT date_trunc('MONTH', dt_inicio) AS mes, 'Atestado' AS tipo, CAST(NULL AS DOUBLE) AS horas, sum(custo_absenteismo) AS valor FROM quebec.gold.vw_med_atestados WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND dt_inicio BETWEEN :data_inicio AND :data_fim GROUP BY 1 ORDER BY mes"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "pon_cc",
+      "displayName": "Ponto - por CC",
+      "queryLines": [
+        "SELECT centro_custo, classe, sum(horas) AS horas, sum(valor) AS valor FROM quebec.gold.vw_pon_apontamentos WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND mes BETWEEN date_trunc('MONTH', :data_inicio) AND :data_fim AND classe IN ('Hora extra', 'Atraso', 'Falta', 'Saída antecipada') GROUP BY centro_custo, classe"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "pon_eventos",
+      "displayName": "Ponto - eventos",
+      "queryLines": [
+        "SELECT classe, evento, evento_desc, sum(horas) AS horas, sum(horas_abonadas) AS horas_abonadas, sum(ocorrencias) AS ocorrencias, sum(valor) AS valor FROM quebec.gold.vw_pon_apontamentos WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND mes BETWEEN date_trunc('MONTH', :data_inicio) AND :data_fim GROUP BY classe, evento, evento_desc ORDER BY CASE classe WHEN 'Outros' THEN 1 ELSE 0 END, horas DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "rh_custo_kpi",
+      "displayName": "Custos - totais",
+      "queryLines": [
+        "WITH c AS (SELECT sum(valor) AS custo_total, sum(CASE WHEN tipo_custo = 'Folha mensal' THEN valor END) AS custo_folha, sum(CASE WHEN tipo_custo = 'Férias' THEN valor END) AS custo_ferias, sum(CASE WHEN tipo_custo = 'Rescisão' THEN valor END) AS custo_rescisao, sum(CASE WHEN tipo_custo = '13º salário' THEN valor END) AS custo_13, count(DISTINCT mes) AS meses FROM quebec.gold.vw_rh_custo WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND mes BETWEEN date_trunc('MONTH', :data_inicio) AND :data_fim), d AS (SELECT sum(DEM) AS desligamentos FROM quebec.gold.vw_rh_adm_dem WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND mes BETWEEN date_trunc('MONTH', :data_inicio) AND :data_fim) SELECT c.*, d.desligamentos, try_divide(c.custo_rescisao, d.desligamentos) AS custo_medio_rescisao, try_divide(c.custo_folha, c.meses) AS folha_media_mes FROM c CROSS JOIN d"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "rh_custo_mes",
+      "displayName": "Custos - por mês",
+      "queryLines": [
+        "SELECT mes, tipo_custo, sum(valor) AS valor FROM quebec.gold.vw_rh_custo WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND mes BETWEEN date_trunc('MONTH', :data_inicio) AND :data_fim GROUP BY mes, tipo_custo ORDER BY mes"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "rh_custo_cc",
+      "displayName": "Custos - por CC",
+      "queryLines": [
+        "WITH c AS (SELECT centro_custo, tipo_custo, valor FROM quebec.gold.vw_rh_custo WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND mes BETWEEN date_trunc('MONTH', :data_inicio) AND :data_fim), t AS (SELECT centro_custo AS cc_top FROM c GROUP BY centro_custo ORDER BY sum(valor) DESC LIMIT 15) SELECT c.centro_custo, c.tipo_custo, sum(c.valor) AS valor FROM c JOIN t ON t.cc_top = c.centro_custo GROUP BY c.centro_custo, c.tipo_custo"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "rh_custo_fer_res",
+      "displayName": "Custos - férias e rescisões por mês",
+      "queryLines": [
+        "SELECT mes, sum(CASE WHEN tipo_custo = 'Férias' THEN valor ELSE 0 END) AS ferias, sum(CASE WHEN tipo_custo = 'Rescisão' THEN valor ELSE 0 END) AS rescisao FROM quebec.gold.vw_rh_custo WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND mes BETWEEN date_trunc('MONTH', :data_inicio) AND :data_fim GROUP BY mes ORDER BY mes"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "rh_verbas_tipo",
+      "displayName": "Custos - classificação das verbas",
+      "queryLines": [
+        "SELECT tipo_custo, roteiro, verba, verba_desc, sum(valor) AS valor FROM quebec.gold.vw_rh_custo WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND mes BETWEEN date_trunc('MONTH', :data_inicio) AND :data_fim GROUP BY tipo_custo, roteiro, verba, verba_desc ORDER BY valor DESC LIMIT 200"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "rh_verbas_ferias",
+      "displayName": "Custos - verbas de férias",
+      "queryLines": [
+        "SELECT verba, verba_desc, natureza, sum(valor) AS valor FROM quebec.gold.vw_rh_custo WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND mes BETWEEN date_trunc('MONTH', :data_inicio) AND :data_fim AND tipo_custo = 'Férias' GROUP BY verba, verba_desc, natureza ORDER BY valor DESC LIMIT 20"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "rh_verbas_rescisao",
+      "displayName": "Custos - verbas de rescisão",
+      "queryLines": [
+        "SELECT verba, verba_desc, natureza, sum(valor) AS valor FROM quebec.gold.vw_rh_custo WHERE (:filial = 'Todas' OR filial = :filial) AND (:centro_custo = 'Todos' OR centro_custo = :centro_custo) AND mes BETWEEN date_trunc('MONTH', :data_inicio) AND :data_fim AND tipo_custo = 'Rescisão' GROUP BY verba, verba_desc, natureza ORDER BY valor DESC LIMIT 20"
+      ],
+      "parameters": [
+        {
+          "displayName": "filial",
+          "keyword": "filial",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todas"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_inicio",
+          "keyword": "data_inicio",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-01-01T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "data_fim",
+          "keyword": "data_fim",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "2026-12-31T00:00:00.000"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "centro_custo",
+          "keyword": "centro_custo",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "Todos"
+                }
+              ]
+            }
+          }
+        }
       ]
     },
     {
       "name": "filiais",
       "displayName": "Filiais (opções do filtro)",
       "queryLines": [
-        "SELECT filial FROM (SELECT 'Todas' AS filial UNION SELECT filial FROM quebec.gold.vw_rh_quadro UNION SELECT filial FROM quebec.gold.vw_rh_adm_dem UNION SELECT filial FROM quebec.gold.vw_rh_folha UNION SELECT filial FROM quebec.gold.vw_med_atestados UNION SELECT filial FROM quebec.gold.vw_med_acidentes) WHERE filial IS NOT NULL ORDER BY CASE WHEN filial = 'Todas' THEN 0 ELSE 1 END, filial"
+        "SELECT filial FROM (SELECT 'Todas' AS filial UNION SELECT filial FROM quebec.gold.vw_rh_quadro UNION SELECT filial FROM quebec.gold.vw_rh_adm_dem UNION SELECT filial FROM quebec.gold.vw_med_atestados UNION SELECT filial FROM quebec.gold.vw_rh_folha UNION SELECT filial FROM quebec.gold.vw_med_acidentes UNION SELECT filial FROM quebec.gold.vw_rh_custo) WHERE filial IS NOT NULL ORDER BY CASE WHEN filial = 'Todas' THEN 0 ELSE 1 END, filial"
       ]
     }
   ],
   "pages": [
     {
-      "name": "pg_154",
+      "name": "pg_157",
       "displayName": "Pessoas",
       "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
@@ -413,6 +1310,7 @@
                 "## Pessoas (somente agregados, sem dados individuais)\n",
                 "**Turnover no período** = desligamentos no período ÷ quadro atual. **Folha:** proventos e descontos das competências fechadas.\n",
                 "**Saúde:** atestados e acidentes por mês, e os diagnósticos mais frequentes (pelo CID).\n",
+                "**Absenteísmo (R$)** = custo dos atestados (detalhe na aba **Absenteísmo e ponto**, junto com horas extras, atrasos e faltas).\n",
                 "**Filtros:** o período vale para movimento e folha (competência) e para atestados/acidentes (data). O **quadro** é a situação de hoje e segue só filial e centro de custo.\n"
               ]
             }
@@ -432,7 +1330,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_155",
+            "name": "filtro_190",
             "queries": [
               {
                 "name": "dashboards_filiais_filial",
@@ -577,7 +1475,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_153",
+            "name": "filtro_156",
             "queries": [
               {
                 "name": "dashboards_rh_ccs_centro_custo",
@@ -722,7 +1620,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_156",
+            "name": "filtro_191",
             "queries": [
               {
                 "name": "parameter_rh_kpi_data_inicio",
@@ -832,7 +1730,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_157",
+            "name": "filtro_192",
             "queries": [
               {
                 "name": "parameter_rh_kpi_data_fim",
@@ -1174,7 +2072,104 @@
         },
         {
           "widget": {
-            "name": "bar_148",
+            "name": "kpi_148",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rh_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "custo_absenteismo",
+                      "expression": "`custo_absenteismo`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "custo_absenteismo",
+                  "displayName": "Absenteísmo dos atestados (R$)",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Absenteísmo dos atestados (R$)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_149",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rh_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "dias_absenteismo",
+                      "expression": "`dias_absenteismo`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "dias_absenteismo",
+                  "displayName": "Dias de atestado pagos pela empresa",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Dias de atestado pagos pela empresa"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 7,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_150",
             "queries": [
               {
                 "name": "main_query",
@@ -1232,14 +2227,14 @@
           },
           "position": {
             "x": 0,
-            "y": 7,
+            "y": 10,
             "width": 3,
             "height": 6
           }
         },
         {
           "widget": {
-            "name": "line_149",
+            "name": "line_151",
             "queries": [
               {
                 "name": "main_query",
@@ -1307,14 +2302,14 @@
           },
           "position": {
             "x": 3,
-            "y": 7,
+            "y": 10,
             "width": 3,
             "height": 6
           }
         },
         {
           "widget": {
-            "name": "bar_150",
+            "name": "bar_152",
             "queries": [
               {
                 "name": "main_query",
@@ -1364,14 +2359,14 @@
           },
           "position": {
             "x": 0,
-            "y": 13,
+            "y": 16,
             "width": 3,
             "height": 7
           }
         },
         {
           "widget": {
-            "name": "line_151",
+            "name": "line_153",
             "queries": [
               {
                 "name": "main_query",
@@ -1430,14 +2425,14 @@
           },
           "position": {
             "x": 3,
-            "y": 13,
+            "y": 16,
             "width": 3,
             "height": 7
           }
         },
         {
           "widget": {
-            "name": "bar_152",
+            "name": "bar_154",
             "queries": [
               {
                 "name": "main_query",
@@ -1487,9 +2482,2920 @@
           },
           "position": {
             "x": 0,
+            "y": 23,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl_155",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "med_cid",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "diagnostico",
+                      "expression": "`diagnostico`"
+                    },
+                    {
+                      "name": "atestados",
+                      "expression": "`atestados`"
+                    },
+                    {
+                      "name": "dias",
+                      "expression": "`dias`"
+                    },
+                    {
+                      "name": "custo_absenteismo",
+                      "expression": "`custo_absenteismo`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "diagnostico",
+                    "displayName": "Diagnóstico"
+                  },
+                  {
+                    "fieldName": "atestados",
+                    "displayName": "Atestados"
+                  },
+                  {
+                    "fieldName": "dias",
+                    "displayName": "Dias"
+                  },
+                  {
+                    "fieldName": "custo_absenteismo",
+                    "displayName": "Absenteísmo (R$)"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Diagnósticos: dias e custo"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 23,
+            "width": 3,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "pg_174",
+      "displayName": "Absenteísmo e ponto",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "txt_158",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Absenteísmo, horas extras e atrasos\n",
+                "**Atestados:** dias pagos pela empresa (até os 15 primeiros de cada atestado; depois paga o INSS) × salário-dia (salário ÷ 30), pela data de início.\n",
+                "**Ponto:** apontamentos das marcações importadas para o Protheus (período aberto e fechados), pelo mês, **sem as horas abonadas**. Valor estimado = horas × salário-hora; hora extra com o percentual da verba.\n",
+                "**Absenteísmo total** = atestados + faltas + atrasos + saídas antecipadas. Quem já saiu usa a média salarial do centro de custo. Eventos em \"Outros\" não entram nos totais (ver tabela no fim).\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_193",
+            "queries": [
+              {
+                "name": "dashboards_filiais_filial",
+                "query": {
+                  "datasetName": "filiais",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "filial",
+                      "expression": "`filial`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_pon_kpi_filial",
+                "query": {
+                  "datasetName": "pon_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_med_abs_kpi_filial",
+                "query": {
+                  "datasetName": "med_abs_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_pon_mes_filial",
+                "query": {
+                  "datasetName": "pon_mes",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_pon_cc_filial",
+                "query": {
+                  "datasetName": "pon_cc",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_med_mes_filial",
+                "query": {
+                  "datasetName": "med_mes",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_med_abs_cc_filial",
+                "query": {
+                  "datasetName": "med_abs_cc",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_pon_eventos_filial",
+                "query": {
+                  "datasetName": "pon_eventos",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "filial",
+                    "displayName": "Filial",
+                    "queryName": "dashboards_filiais_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_pon_kpi_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_med_abs_kpi_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_pon_mes_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_pon_cc_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_med_mes_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_med_abs_cc_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_pon_eventos_filial"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Filial"
+              }
+            }
+          }
+        },
+        {
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_173",
+            "queries": [
+              {
+                "name": "dashboards_rh_ccs_centro_custo",
+                "query": {
+                  "datasetName": "rh_ccs",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "centro_custo",
+                      "expression": "`centro_custo`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_med_mes_centro_custo",
+                "query": {
+                  "datasetName": "med_mes",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_med_abs_cc_centro_custo",
+                "query": {
+                  "datasetName": "med_abs_cc",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_pon_kpi_centro_custo",
+                "query": {
+                  "datasetName": "pon_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_med_abs_kpi_centro_custo",
+                "query": {
+                  "datasetName": "med_abs_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_pon_mes_centro_custo",
+                "query": {
+                  "datasetName": "pon_mes",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_pon_cc_centro_custo",
+                "query": {
+                  "datasetName": "pon_cc",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_pon_eventos_centro_custo",
+                "query": {
+                  "datasetName": "pon_eventos",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "centro_custo",
+                    "displayName": "Centro de custo",
+                    "queryName": "dashboards_rh_ccs_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_med_mes_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_med_abs_cc_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_pon_kpi_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_med_abs_kpi_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_pon_mes_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_pon_cc_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_pon_eventos_centro_custo"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Centro de custo"
+              }
+            }
+          }
+        },
+        {
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 1,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_194",
+            "queries": [
+              {
+                "name": "parameter_med_mes_data_inicio",
+                "query": {
+                  "datasetName": "med_mes",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_med_abs_cc_data_inicio",
+                "query": {
+                  "datasetName": "med_abs_cc",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_pon_kpi_data_inicio",
+                "query": {
+                  "datasetName": "pon_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_med_abs_kpi_data_inicio",
+                "query": {
+                  "datasetName": "med_abs_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_pon_mes_data_inicio",
+                "query": {
+                  "datasetName": "pon_mes",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_pon_cc_data_inicio",
+                "query": {
+                  "datasetName": "pon_cc",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_pon_eventos_data_inicio",
+                "query": {
+                  "datasetName": "pon_eventos",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_med_mes_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_med_abs_cc_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_pon_kpi_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_med_abs_kpi_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_pon_mes_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_pon_cc_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_pon_eventos_data_inicio"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Período de"
+              }
+            }
+          }
+        },
+        {
+          "position": {
+            "x": 5,
+            "y": 2,
+            "width": 1,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_195",
+            "queries": [
+              {
+                "name": "parameter_med_mes_data_fim",
+                "query": {
+                  "datasetName": "med_mes",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_med_abs_cc_data_fim",
+                "query": {
+                  "datasetName": "med_abs_cc",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_pon_kpi_data_fim",
+                "query": {
+                  "datasetName": "pon_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_med_abs_kpi_data_fim",
+                "query": {
+                  "datasetName": "med_abs_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_pon_mes_data_fim",
+                "query": {
+                  "datasetName": "pon_mes",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_pon_cc_data_fim",
+                "query": {
+                  "datasetName": "pon_cc",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_pon_eventos_data_fim",
+                "query": {
+                  "datasetName": "pon_eventos",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_med_mes_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_med_abs_cc_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_pon_kpi_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_med_abs_kpi_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_pon_mes_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_pon_cc_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_pon_eventos_data_fim"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Período até"
+              }
+            }
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_159",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pon_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "absenteismo_total",
+                      "expression": "`absenteismo_total`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "absenteismo_total",
+                  "displayName": "Absenteísmo total (R$)",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Absenteísmo total (R$)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_160",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "med_abs_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "atestado_valor",
+                      "expression": "`atestado_valor`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "atestado_valor",
+                  "displayName": "Atestados (R$)",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Atestados (R$)"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 4,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_161",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pon_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "falta_valor",
+                      "expression": "`falta_valor`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "falta_valor",
+                  "displayName": "Faltas (R$)",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Faltas (R$)"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 4,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_162",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pon_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "atraso_valor",
+                      "expression": "`atraso_valor`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "atraso_valor",
+                  "displayName": "Atrasos (R$)",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Atrasos (R$)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_163",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pon_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "he_valor",
+                      "expression": "`he_valor`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "he_valor",
+                  "displayName": "Horas extras (R$ estimado)",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Horas extras (R$ estimado)"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 7,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_164",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "med_abs_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "atestado_dias",
+                      "expression": "`atestado_dias`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "atestado_dias",
+                  "displayName": "Dias de atestado pagos",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Dias de atestado pagos"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 7,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_165",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pon_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "atraso_horas",
+                      "expression": "`atraso_horas`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "atraso_horas",
+                  "displayName": "Atrasos (horas)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Atrasos (horas)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_166",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pon_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "falta_horas",
+                      "expression": "`falta_horas`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "falta_horas",
+                  "displayName": "Faltas (horas)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Faltas (horas)"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 10,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_167",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pon_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "he_horas",
+                      "expression": "`he_horas`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "he_horas",
+                  "displayName": "Horas extras (horas)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Horas extras (horas)"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 10,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_168",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pon_mes",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "mes",
+                      "expression": "`mes`"
+                    },
+                    {
+                      "name": "sum(valor)",
+                      "expression": "SUM(`valor`)"
+                    },
+                    {
+                      "name": "tipo",
+                      "expression": "`tipo`"
+                    },
+                    {
+                      "name": "sum(horas)",
+                      "expression": "SUM(`horas`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "mes",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Mês"
+                },
+                "y": {
+                  "fieldName": "sum(valor)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Valor",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "tipo",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Tipo"
+                },
+                "extra": [
+                  {
+                    "fieldName": "sum(horas)",
+                    "displayName": "Horas",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Custo por mês: atestados, faltas, atrasos e horas extras"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_169",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pon_cc",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "centro_custo",
+                      "expression": "`centro_custo`"
+                    },
+                    {
+                      "name": "sum(horas)",
+                      "expression": "SUM(`horas`)"
+                    },
+                    {
+                      "name": "classe",
+                      "expression": "`classe`"
+                    },
+                    {
+                      "name": "sum(valor)",
+                      "expression": "SUM(`valor`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(horas)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Horas"
+                },
+                "y": {
+                  "fieldName": "centro_custo",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Centro de custo"
+                },
+                "color": {
+                  "fieldName": "classe",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Tipo"
+                },
+                "extra": [
+                  {
+                    "fieldName": "sum(valor)",
+                    "displayName": "Valor",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "BRL",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Horas por centro de custo",
+                "showDescription": true,
+                "description": "Clique num tipo na legenda para ver só horas extras ou só atrasos"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 13,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_170",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "med_mes",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "mes",
+                      "expression": "`mes`"
+                    },
+                    {
+                      "name": "custo_absenteismo",
+                      "expression": "`custo_absenteismo`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "mes",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Mês"
+                },
+                "y": {
+                  "fieldName": "custo_absenteismo",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Custo",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Atestados: absenteísmo em R$ por mês"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
             "y": 20,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_171",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "med_abs_cc",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "centro_custo",
+                      "expression": "`centro_custo`"
+                    },
+                    {
+                      "name": "custo_absenteismo",
+                      "expression": "`custo_absenteismo`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "custo_absenteismo",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Custo",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "centro_custo",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Centro de custo"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Atestados: absenteísmo em R$ por centro de custo (top 15)"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 20,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl_172",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pon_eventos",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "classe",
+                      "expression": "`classe`"
+                    },
+                    {
+                      "name": "evento",
+                      "expression": "`evento`"
+                    },
+                    {
+                      "name": "evento_desc",
+                      "expression": "`evento_desc`"
+                    },
+                    {
+                      "name": "horas",
+                      "expression": "`horas`"
+                    },
+                    {
+                      "name": "horas_abonadas",
+                      "expression": "`horas_abonadas`"
+                    },
+                    {
+                      "name": "ocorrencias",
+                      "expression": "`ocorrencias`"
+                    },
+                    {
+                      "name": "valor",
+                      "expression": "`valor`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "classe",
+                    "displayName": "Tipo"
+                  },
+                  {
+                    "fieldName": "evento",
+                    "displayName": "Evento"
+                  },
+                  {
+                    "fieldName": "evento_desc",
+                    "displayName": "Descrição"
+                  },
+                  {
+                    "fieldName": "horas",
+                    "displayName": "Horas"
+                  },
+                  {
+                    "fieldName": "horas_abonadas",
+                    "displayName": "Abonadas"
+                  },
+                  {
+                    "fieldName": "ocorrencias",
+                    "displayName": "Ocorrências"
+                  },
+                  {
+                    "fieldName": "valor",
+                    "displayName": "Valor estimado"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Eventos do ponto",
+                "showDescription": true,
+                "description": "Conferência da classificação: evento em 'Outros' que deveria contar, cadastre em EVENTOS_PONTO no notebook gold"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 26,
+            "width": 6,
+            "height": 8
+          }
+        }
+      ]
+    },
+    {
+      "name": "pg_189",
+      "displayName": "Custo da folha, férias e rescisões",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "txt_175",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Custo da folha, férias e rescisões\n",
+                "Proventos pagos nas competências **fechadas**, separados pelo roteiro da folha: **folha mensal** (FOL), **férias** (FER), **rescisão** (RES) e **13º** (131/132).\n",
+                "**Custo médio por rescisão** = custo de rescisões ÷ desligamentos no período. **Filtros:** o período é a competência da folha.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_196",
+            "queries": [
+              {
+                "name": "dashboards_filiais_filial",
+                "query": {
+                  "datasetName": "filiais",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "filial",
+                      "expression": "`filial`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_custo_kpi_filial",
+                "query": {
+                  "datasetName": "rh_custo_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_custo_mes_filial",
+                "query": {
+                  "datasetName": "rh_custo_mes",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_custo_cc_filial",
+                "query": {
+                  "datasetName": "rh_custo_cc",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_custo_fer_res_filial",
+                "query": {
+                  "datasetName": "rh_custo_fer_res",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_verbas_ferias_filial",
+                "query": {
+                  "datasetName": "rh_verbas_ferias",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_verbas_rescisao_filial",
+                "query": {
+                  "datasetName": "rh_verbas_rescisao",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_verbas_tipo_filial",
+                "query": {
+                  "datasetName": "rh_verbas_tipo",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "filial",
+                      "keyword": "filial"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "filial",
+                    "displayName": "Filial",
+                    "queryName": "dashboards_filiais_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_rh_custo_kpi_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_rh_custo_mes_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_rh_custo_cc_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_rh_custo_fer_res_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_rh_verbas_ferias_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_rh_verbas_rescisao_filial"
+                  },
+                  {
+                    "parameterName": "filial",
+                    "queryName": "parameter_rh_verbas_tipo_filial"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Filial"
+              }
+            }
+          }
+        },
+        {
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_188",
+            "queries": [
+              {
+                "name": "dashboards_rh_ccs_centro_custo",
+                "query": {
+                  "datasetName": "rh_ccs",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "name": "centro_custo",
+                      "expression": "`centro_custo`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_custo_kpi_centro_custo",
+                "query": {
+                  "datasetName": "rh_custo_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_custo_mes_centro_custo",
+                "query": {
+                  "datasetName": "rh_custo_mes",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_custo_cc_centro_custo",
+                "query": {
+                  "datasetName": "rh_custo_cc",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_custo_fer_res_centro_custo",
+                "query": {
+                  "datasetName": "rh_custo_fer_res",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_verbas_tipo_centro_custo",
+                "query": {
+                  "datasetName": "rh_verbas_tipo",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_verbas_ferias_centro_custo",
+                "query": {
+                  "datasetName": "rh_verbas_ferias",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_verbas_rescisao_centro_custo",
+                "query": {
+                  "datasetName": "rh_verbas_rescisao",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "centro_custo",
+                      "keyword": "centro_custo"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "centro_custo",
+                    "displayName": "Centro de custo",
+                    "queryName": "dashboards_rh_ccs_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_rh_custo_kpi_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_rh_custo_mes_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_rh_custo_cc_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_rh_custo_fer_res_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_rh_verbas_tipo_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_rh_verbas_ferias_centro_custo"
+                  },
+                  {
+                    "parameterName": "centro_custo",
+                    "queryName": "parameter_rh_verbas_rescisao_centro_custo"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Centro de custo"
+              }
+            }
+          }
+        },
+        {
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 1,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_197",
+            "queries": [
+              {
+                "name": "parameter_rh_custo_kpi_data_inicio",
+                "query": {
+                  "datasetName": "rh_custo_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_custo_mes_data_inicio",
+                "query": {
+                  "datasetName": "rh_custo_mes",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_custo_cc_data_inicio",
+                "query": {
+                  "datasetName": "rh_custo_cc",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_custo_fer_res_data_inicio",
+                "query": {
+                  "datasetName": "rh_custo_fer_res",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_verbas_tipo_data_inicio",
+                "query": {
+                  "datasetName": "rh_verbas_tipo",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_verbas_ferias_data_inicio",
+                "query": {
+                  "datasetName": "rh_verbas_ferias",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_verbas_rescisao_data_inicio",
+                "query": {
+                  "datasetName": "rh_verbas_rescisao",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_inicio",
+                      "keyword": "data_inicio"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_rh_custo_kpi_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_rh_custo_mes_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_rh_custo_cc_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_rh_custo_fer_res_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_rh_verbas_tipo_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_rh_verbas_ferias_data_inicio"
+                  },
+                  {
+                    "parameterName": "data_inicio",
+                    "queryName": "parameter_rh_verbas_rescisao_data_inicio"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Competência de"
+              }
+            }
+          }
+        },
+        {
+          "position": {
+            "x": 5,
+            "y": 2,
+            "width": 1,
+            "height": 2
+          },
+          "widget": {
+            "name": "filtro_198",
+            "queries": [
+              {
+                "name": "parameter_rh_custo_kpi_data_fim",
+                "query": {
+                  "datasetName": "rh_custo_kpi",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_custo_mes_data_fim",
+                "query": {
+                  "datasetName": "rh_custo_mes",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_custo_cc_data_fim",
+                "query": {
+                  "datasetName": "rh_custo_cc",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_custo_fer_res_data_fim",
+                "query": {
+                  "datasetName": "rh_custo_fer_res",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_verbas_tipo_data_fim",
+                "query": {
+                  "datasetName": "rh_verbas_tipo",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_verbas_ferias_data_fim",
+                "query": {
+                  "datasetName": "rh_verbas_ferias",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "parameter_rh_verbas_rescisao_data_fim",
+                "query": {
+                  "datasetName": "rh_verbas_rescisao",
+                  "disaggregated": false,
+                  "parameters": [
+                    {
+                      "name": "data_fim",
+                      "keyword": "data_fim"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_rh_custo_kpi_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_rh_custo_mes_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_rh_custo_cc_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_rh_custo_fer_res_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_rh_verbas_tipo_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_rh_verbas_ferias_data_fim"
+                  },
+                  {
+                    "parameterName": "data_fim",
+                    "queryName": "parameter_rh_verbas_rescisao_data_fim"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Competência até"
+              }
+            }
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_176",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rh_custo_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "custo_total",
+                      "expression": "`custo_total`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "custo_total",
+                  "displayName": "Custo total",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Custo total"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_177",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rh_custo_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "custo_folha",
+                      "expression": "`custo_folha`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "custo_folha",
+                  "displayName": "Folha mensal",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Folha mensal"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 4,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_178",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rh_custo_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "folha_media_mes",
+                      "expression": "`folha_media_mes`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "folha_media_mes",
+                  "displayName": "Folha média por mês",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Folha média por mês"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 4,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_179",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rh_custo_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "custo_ferias",
+                      "expression": "`custo_ferias`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "custo_ferias",
+                  "displayName": "Férias",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Férias"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_180",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rh_custo_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "custo_rescisao",
+                      "expression": "`custo_rescisao`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "custo_rescisao",
+                  "displayName": "Rescisões",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rescisões"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 7,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_181",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rh_custo_kpi",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "custo_medio_rescisao",
+                      "expression": "`custo_medio_rescisao`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "custo_medio_rescisao",
+                  "displayName": "Custo médio por rescisão",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Custo médio por rescisão"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 7,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_182",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rh_custo_mes",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "mes",
+                      "expression": "`mes`"
+                    },
+                    {
+                      "name": "valor",
+                      "expression": "`valor`"
+                    },
+                    {
+                      "name": "tipo_custo",
+                      "expression": "`tipo_custo`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "mes",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Competência"
+                },
+                "y": {
+                  "fieldName": "valor",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Valor",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "tipo_custo",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Tipo"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Custo de pessoal por competência"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_183",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rh_custo_cc",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "centro_custo",
+                      "expression": "`centro_custo`"
+                    },
+                    {
+                      "name": "valor",
+                      "expression": "`valor`"
+                    },
+                    {
+                      "name": "tipo_custo",
+                      "expression": "`tipo_custo`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "valor",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Valor",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "centro_custo",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Centro de custo"
+                },
+                "color": {
+                  "fieldName": "tipo_custo",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Tipo"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Custo por centro de custo (top 15)"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 10,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_184",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rh_custo_fer_res",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "mes",
+                      "expression": "`mes`"
+                    },
+                    {
+                      "name": "ferias",
+                      "expression": "`ferias`"
+                    },
+                    {
+                      "name": "rescisao",
+                      "expression": "`rescisao`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "mes",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Competência"
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "ferias",
+                      "displayName": "Férias"
+                    },
+                    {
+                      "fieldName": "rescisao",
+                      "displayName": "Rescisões"
+                    }
+                  ],
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "BRL",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Férias × rescisões por competência"
+              },
+              "mark": {
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
             "width": 6,
             "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl_185",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rh_verbas_ferias",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "verba",
+                      "expression": "`verba`"
+                    },
+                    {
+                      "name": "verba_desc",
+                      "expression": "`verba_desc`"
+                    },
+                    {
+                      "name": "natureza",
+                      "expression": "`natureza`"
+                    },
+                    {
+                      "name": "valor",
+                      "expression": "`valor`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "verba",
+                    "displayName": "Verba"
+                  },
+                  {
+                    "fieldName": "verba_desc",
+                    "displayName": "Descrição"
+                  },
+                  {
+                    "fieldName": "natureza",
+                    "displayName": "Natureza"
+                  },
+                  {
+                    "fieldName": "valor",
+                    "displayName": "Valor"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Maiores verbas de férias"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 23,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl_186",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rh_verbas_rescisao",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "verba",
+                      "expression": "`verba`"
+                    },
+                    {
+                      "name": "verba_desc",
+                      "expression": "`verba_desc`"
+                    },
+                    {
+                      "name": "natureza",
+                      "expression": "`natureza`"
+                    },
+                    {
+                      "name": "valor",
+                      "expression": "`valor`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "verba",
+                    "displayName": "Verba"
+                  },
+                  {
+                    "fieldName": "verba_desc",
+                    "displayName": "Descrição"
+                  },
+                  {
+                    "fieldName": "natureza",
+                    "displayName": "Natureza"
+                  },
+                  {
+                    "fieldName": "valor",
+                    "displayName": "Valor"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Maiores verbas de rescisão"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 23,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl_187",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rh_verbas_tipo",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "name": "tipo_custo",
+                      "expression": "`tipo_custo`"
+                    },
+                    {
+                      "name": "roteiro",
+                      "expression": "`roteiro`"
+                    },
+                    {
+                      "name": "verba",
+                      "expression": "`verba`"
+                    },
+                    {
+                      "name": "verba_desc",
+                      "expression": "`verba_desc`"
+                    },
+                    {
+                      "name": "valor",
+                      "expression": "`valor`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "tipo_custo",
+                    "displayName": "Tipo"
+                  },
+                  {
+                    "fieldName": "roteiro",
+                    "displayName": "Roteiro"
+                  },
+                  {
+                    "fieldName": "verba",
+                    "displayName": "Verba"
+                  },
+                  {
+                    "fieldName": "verba_desc",
+                    "displayName": "Descrição"
+                  },
+                  {
+                    "fieldName": "valor",
+                    "displayName": "Valor"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Conferência: tipo de custo de cada verba",
+                "showDescription": true,
+                "description": "Classificação pela descrição da verba. Verba no tipo errado: cadastre em VERBA_TIPO no notebook gold"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 30,
+            "width": 6,
+            "height": 8
           }
         }
       ]

@@ -5,14 +5,14 @@
 API REST somente leitura para o BI (DRE online / paineis gerenciais).
 
 Cada consulta do arquivo CONSULTAS-PROTHEUS.sql (escrito para Oracle) virou um
-endpoint GET, reescrito para SQL Server. Sao 94 endpoints; GET /bi lista todos
+endpoint GET, reescrito para SQL Server. Sao 96 endpoints; GET /bi lista todos
 com os parametros aceitos.
 
 ARQUIVOS
   APIBI.PRW   -> servico REST, catalogo, validacao de parametros e execucao
   BIQFIN.PRW  -> financeiro (FIN) e fila de aprovacao (APR)
   BIQCOM.PRW  -> pedidos de compra (PED) e compras (COM)
-  BIQRH.PRW   -> folha (FOL), RH (RHU) e medicina do trabalho (MED)
+  BIQRH.PRW   -> folha (FOL), RH (RHU), medicina do trabalho (MED) e ponto (PON)
   BIQMNT.PRW  -> manutencao de frota (MNT)
   BIQEST.PRW  -> suprimentos/almoxarifado (EST) e EPI (EPI)
   BIQUSR.PRW  -> usuarios do sistema, modulos e historico de acesso (USR)
@@ -205,6 +205,12 @@ WSRESTFUL APIBI DESCRIPTION "API BI - consultas somente leitura do Protheus" FOR
 
 	WSMETHOD GET MED06 DESCRIPTION "Acidentes de trabalho / CAT (TNC)" ;
 		WSSYNTAX "/bi/medicina/acidentes" PATH "/bi/medicina/acidentes" PRODUCES APPLICATION_JSON
+
+	WSMETHOD GET PON01 DESCRIPTION "Apontamentos do ponto (SPC aberto + SPH fechado) por mes/matricula/CC/evento" ;
+		WSSYNTAX "/bi/ponto/apontamentos" PATH "/bi/ponto/apontamentos" PRODUCES APPLICATION_JSON
+
+	WSMETHOD GET PON02 DESCRIPTION "Eventos do ponto (SP9) com a verba e o percentual da folha" ;
+		WSSYNTAX "/bi/ponto/eventos" PATH "/bi/ponto/eventos" PRODUCES APPLICATION_JSON
 
 	WSMETHOD GET MNT01 DESCRIPTION "Bens / veiculos (ST9)" ;
 		WSSYNTAX "/bi/frota/bens" PATH "/bi/frota/bens" PRODUCES APPLICATION_JSON
@@ -534,6 +540,12 @@ Return xRun(Self, "MED05")
 WSMETHOD GET MED06 WSSERVICE APIBI
 Return xRun(Self, "MED06")
 
+WSMETHOD GET PON01 WSSERVICE APIBI
+Return xRun(Self, "PON01")
+
+WSMETHOD GET PON02 WSSERVICE APIBI
+Return xRun(Self, "PON02")
+
 WSMETHOD GET MNT01 WSSERVICE APIBI
 Return xRun(Self, "MNT01")
 
@@ -733,6 +745,8 @@ Static Function xCatalogo()
 	aAdd(aCat, {"MED04", "/bi/medicina/pessoas", "Pessoas ativas ou demitidas no periodo", "desde:D:-12M"})
 	aAdd(aCat, {"MED05", "/bi/medicina/rescisoes", "Rescisoes (SRR) no periodo", "desde:D:-12M"})
 	aAdd(aCat, {"MED06", "/bi/medicina/acidentes", "Acidentes de trabalho / CAT (TNC)", ""})
+	aAdd(aCat, {"PON01", "/bi/ponto/apontamentos", "Apontamentos do ponto (SPC aberto + SPH fechado) por mes/matricula/CC/evento", "desde:D:-13M"})
+	aAdd(aCat, {"PON02", "/bi/ponto/eventos", "Eventos do ponto (SP9) com a verba e o percentual da folha", ""})
 	aAdd(aCat, {"MNT01", "/bi/frota/bens", "Bens / veiculos (ST9)", ""})
 	aAdd(aCat, {"MNT02", "/bi/frota/ordens", "Ordens de servico (STJ) com custos", "desde:D:-24M"})
 	aAdd(aCat, {"MNT03", "/bi/frota/insumos", "Insumos das OS por grupo de produto", "desde:D:-24M"})
@@ -883,7 +897,7 @@ Static Function xBuild(cId, oPar)
 		Return U_BIQFIN(cId, oPar)
 	Case cMod $ "PED|COM"
 		Return U_BIQCOM(cId, oPar)
-	Case cMod $ "FOL|RHU|MED"
+	Case cMod $ "FOL|RHU|MED|PON"
 		Return U_BIQRH(cId, oPar)
 	Case cMod == "MNT"
 		Return U_BIQMNT(cId, oPar)

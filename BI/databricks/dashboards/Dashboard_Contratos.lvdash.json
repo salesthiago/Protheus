@@ -608,13 +608,13 @@
   ],
   "pages": [
     {
-      "name": "pg_177",
+      "name": "pg_218",
       "displayName": "Visão estratégica",
       "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
-            "name": "txt_158",
+            "name": "txt_199",
             "multilineTextboxSpec": {
               "lines": [
                 "## Contratos de compra: custo contratado, consumido e crescimento\n",
@@ -638,7 +638,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_186",
+            "name": "filtro_227",
             "queries": [
               {
                 "name": "dashboards_filiais_filial",
@@ -783,7 +783,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_176",
+            "name": "filtro_217",
             "queries": [
               {
                 "name": "dashboards_ctr_ccs_centro_custo",
@@ -928,7 +928,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_187",
+            "name": "filtro_228",
             "queries": [
               {
                 "name": "parameter_ctr_kpi_data_inicio",
@@ -1038,7 +1038,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_188",
+            "name": "filtro_229",
             "queries": [
               {
                 "name": "parameter_ctr_kpi_data_fim",
@@ -1142,7 +1142,7 @@
         },
         {
           "widget": {
-            "name": "kpi_159",
+            "name": "kpi_200",
             "queries": [
               {
                 "name": "main_query",
@@ -1191,7 +1191,7 @@
         },
         {
           "widget": {
-            "name": "kpi_160",
+            "name": "kpi_201",
             "queries": [
               {
                 "name": "main_query",
@@ -1240,7 +1240,7 @@
         },
         {
           "widget": {
-            "name": "kpi_161",
+            "name": "kpi_202",
             "queries": [
               {
                 "name": "main_query",
@@ -1287,7 +1287,7 @@
         },
         {
           "widget": {
-            "name": "kpi_162",
+            "name": "kpi_203",
             "queries": [
               {
                 "name": "main_query",
@@ -1336,7 +1336,7 @@
         },
         {
           "widget": {
-            "name": "kpi_163",
+            "name": "kpi_204",
             "queries": [
               {
                 "name": "main_query",
@@ -1383,7 +1383,7 @@
         },
         {
           "widget": {
-            "name": "kpi_164",
+            "name": "kpi_205",
             "queries": [
               {
                 "name": "main_query",
@@ -1432,7 +1432,7 @@
         },
         {
           "widget": {
-            "name": "kpi_165",
+            "name": "kpi_206",
             "queries": [
               {
                 "name": "main_query",
@@ -1480,7 +1480,7 @@
         },
         {
           "widget": {
-            "name": "kpi_166",
+            "name": "kpi_207",
             "queries": [
               {
                 "name": "main_query",
@@ -1528,7 +1528,7 @@
         },
         {
           "widget": {
-            "name": "kpi_167",
+            "name": "kpi_208",
             "queries": [
               {
                 "name": "main_query",
@@ -1577,7 +1577,7 @@
         },
         {
           "widget": {
-            "name": "kpi_168",
+            "name": "kpi_209",
             "queries": [
               {
                 "name": "main_query",
@@ -1626,7 +1626,7 @@
         },
         {
           "widget": {
-            "name": "kpi_169",
+            "name": "kpi_210",
             "queries": [
               {
                 "name": "main_query",
@@ -1674,7 +1674,7 @@
         },
         {
           "widget": {
-            "name": "kpi_170",
+            "name": "kpi_211",
             "queries": [
               {
                 "name": "main_query",
@@ -1722,7 +1722,7 @@
         },
         {
           "widget": {
-            "name": "line_171",
+            "name": "line_212",
             "queries": [
               {
                 "name": "main_query",
@@ -1797,7 +1797,7 @@
         },
         {
           "widget": {
-            "name": "bar_172",
+            "name": "bar_213",
             "queries": [
               {
                 "name": "main_query",
@@ -1865,7 +1865,7 @@
         },
         {
           "widget": {
-            "name": "bar_173",
+            "name": "bar_214",
             "queries": [
               {
                 "name": "main_query",
@@ -1942,7 +1942,7 @@
         },
         {
           "widget": {
-            "name": "bar_174",
+            "name": "bar_215",
             "queries": [
               {
                 "name": "main_query",
@@ -2008,7 +2008,7 @@
         },
         {
           "widget": {
-            "name": "tbl_175",
+            "name": "tbl_216",
             "queries": [
               {
                 "name": "main_query",
@@ -2133,13 +2133,13 @@
       ]
     },
     {
-      "name": "pg_185",
+      "name": "pg_226",
       "displayName": "Revisões e medições",
       "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
-            "name": "txt_178",
+            "name": "txt_219",
             "multilineTextboxSpec": {
               "lines": [
                 "## Revisões e medições\n",
@@ -2163,7 +2163,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_189",
+            "name": "filtro_230",
             "queries": [
               {
                 "name": "dashboards_filiais_filial",
@@ -2291,7 +2291,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_184",
+            "name": "filtro_225",
             "queries": [
               {
                 "name": "dashboards_ctr_ccs_centro_custo",
@@ -2419,7 +2419,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_190",
+            "name": "filtro_231",
             "queries": [
               {
                 "name": "parameter_ctr_mes_data_inicio",
@@ -2529,7 +2529,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_191",
+            "name": "filtro_232",
             "queries": [
               {
                 "name": "parameter_ctr_mes_data_fim",
@@ -2633,7 +2633,7 @@
         },
         {
           "widget": {
-            "name": "tbl_179",
+            "name": "tbl_220",
             "queries": [
               {
                 "name": "main_query",
@@ -2731,7 +2731,7 @@
         },
         {
           "widget": {
-            "name": "bar_180",
+            "name": "bar_221",
             "queries": [
               {
                 "name": "main_query",
@@ -2797,7 +2797,7 @@
         },
         {
           "widget": {
-            "name": "bar_181",
+            "name": "bar_222",
             "queries": [
               {
                 "name": "main_query",
@@ -2851,7 +2851,7 @@
         },
         {
           "widget": {
-            "name": "tbl_182",
+            "name": "tbl_223",
             "queries": [
               {
                 "name": "main_query",
@@ -2941,7 +2941,7 @@
         },
         {
           "widget": {
-            "name": "tbl_183",
+            "name": "tbl_224",
             "queries": [
               {
                 "name": "main_query",

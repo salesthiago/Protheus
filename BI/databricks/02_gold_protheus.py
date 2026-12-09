@@ -16,10 +16,9 @@
 # MAGIC | Compras | fila de aprovacao (so aprovadores da SAL, dentro da alcada) por aprovador, nivel e idade, lead time SC -> pedido (mediana e P90), status das SCs |
 # MAGIC | Frota | custo por bem (pecas, pneus, terceiros, mao de obra propria e combustivel) com detalhamento, custo por dia e por km, preventiva x corretiva, downtime, OS com custo atipico (z-score), solicitacoes de servico (fila, SLA, reincidencia), compras das pecas das OS (lead time por etapa, OS paradas aguardando peca) |
 # MAGIC | Estoque | curva ABC, estoque parado, saldo negativo, evolucao dos fechamentos, ajustes |
-# MAGIC | Pessoas | headcount, turnover, folha por mes, atestados e acidentes (agregados, sem nomes) |
+# MAGIC | Pessoas | headcount, turnover, folha por mes, custo da folha/ferias/rescisoes/13o, atestados, absenteismo em R$, horas extras, atrasos e faltas do ponto, acidentes (agregados, sem nomes) |
 # MAGIC | Contratos | so contratos de compra: valor contratado x consumido, crescimento por revisoes, revisados em 30 dias, medicoes por mes/CC/fornecedor/projeto, alertas |
 # MAGIC | Usuarios | no notebook `03_usuarios_protheus` (carga propria) |
-# MAGIC | Diretoria (schema `diretoria`) | mapa de resultado: receita, custo de frota, administrativo, pessoal, processos judiciais, demais custos e saldo |
 
 # COMMAND ----------
 
@@ -63,6 +62,10 @@ def COL(tabela, coluna, sem="CAST(NULL AS STRING)"):
     except Exception:
         existe = False
     return coluna if existe else sem
+
+def _rx(r):
+    """Regex para literal do Spark SQL (a barra invertida precisa ser dobrada)."""
+    return r.replace("\\", "\\\\")
 
 VIEWS = {}
 def view(nome, sql):
@@ -804,6 +807,48 @@ FROM (SELECT {FIL('l.FILIAL')} AS filial, {YM('l.YM')} AS mes, {CC('l.CC')} AS c
 GROUP BY 1, 2, 3
 """)
 
+# Custo de pessoal da folha fechada (SRD): proventos (verbas tipo 1) + encargos da empresa lancados na folha
+# (VERBAS_ENCARGO). Tipo do custo, nesta ordem:
+#   1. VERBA_TIPO (codigo da verba -> tipo), para corrigir casos pontuais;
+#   2. roteiro proprio (FER, RES, 131/132), quando a empresa calcula em roteiro separado;
+#   3. descricao da verba: rescisao (aviso, indenizacoes, proporcionais, multa...) antes de ferias e 13o;
+#   4. o restante do roteiro FOL e "Folha mensal"; outros roteiros, "Outros".
+# Nesta base ferias e rescisoes vem dentro do roteiro FOL, por isso a regra 3.
+ROTEIRO_CUSTO = {"FER": "Férias", "RES": "Rescisão", "131": "13º salário", "132": "13º salário"}
+VERBA_TIPO = {}          # ex.: {"150": "Férias", "312": "Rescisão"}
+# Codigos de verba (SRV) de encargos da empresa que vem na SRD (ex.: FGTS do mes). Vazio = so proventos.
+VERBAS_ENCARGO = []
+RE_RESCISAO = r"AVISO PREV|INDENIZ|RESCIS|PROPORC|MULTA|SALDO D?E? ?SAL|ART[. ]*4[78]0"
+RE_FERIAS = r"F[EÉ]RIAS|1/3|ABONO PEC"
+RE_13 = r"13[º°O]?[ .]*SAL|D[EÉ]CIMO|13[º°O]? ?PARC|PARC[. ]*13|^13"
+_v_rot = ", ".join(f"('{r}', '{t}')" for r, t in ROTEIRO_CUSTO.items())
+_v_vtp = ", ".join(f"('{c}', '{t}')" for c, t in VERBA_TIPO.items()) or "(CAST(NULL AS STRING), CAST(NULL AS STRING))"
+_enc = ", ".join(f"'{v}'" for v in VERBAS_ENCARGO) or "''"
+view("vw_rh_custo", f"""
+WITH rot AS (SELECT * FROM VALUES {_v_rot} AS t(rot, tipo_custo)),
+vtp AS (SELECT * FROM VALUES {_v_vtp} AS t(pd, tipo_custo)),
+l AS (
+  SELECT {FIL('l.FILIAL')} AS filial, {YM('l.YM')} AS mes, {CC('l.CC')} AS centro_custo,
+         upper(trim(l.ROT)) AS roteiro, trim(l.PD) AS verba, coalesce(nullif(trim(v.D), ''), trim(l.PD)) AS verba_desc,
+         CASE WHEN trim(l.PD) IN ({_enc}) THEN 'Encargo' ELSE 'Provento' END AS natureza,
+         CAST(l.V AS DOUBLE) AS valor
+  FROM {B}.fol_lancamentos l
+  LEFT JOIN {B}.fol_verbas v ON v.PD = l.PD
+  WHERE v.TIPO = '1' OR trim(l.PD) IN ({_enc})
+)
+SELECT l.filial, l.mes, l.centro_custo, l.roteiro,
+       coalesce(vtp.tipo_custo, rot.tipo_custo,
+         CASE WHEN upper(l.verba_desc) RLIKE '{_rx(RE_RESCISAO)}' THEN 'Rescisão'
+              WHEN upper(l.verba_desc) RLIKE '{_rx(RE_FERIAS)}'   THEN 'Férias'
+              WHEN upper(l.verba_desc) RLIKE '{_rx(RE_13)}'       THEN '13º salário'
+              WHEN l.roteiro = 'FOL' THEN 'Folha mensal'
+              ELSE 'Outros' END) AS tipo_custo,
+       l.verba, l.verba_desc, l.natureza, l.valor
+FROM l
+LEFT JOIN vtp ON vtp.pd = l.verba
+LEFT JOIN rot ON rot.rot = l.roteiro
+""")
+
 view("vw_rh_kpi", f"""
 WITH q AS (SELECT filial, sum(N) AS headcount,
                   sum(CASE WHEN SIT = 'A' THEN N ELSE 0 END) AS afastados,
@@ -848,10 +893,36 @@ SELECT filial, centro_custo, sum(N) AS pessoas,
 FROM {TODAS(f'{G}.vw_rh_quadro')} GROUP BY 1, 2
 """)
 
+# Absenteismo em R$: dias do atestado pagos pela empresa x salario-dia (salario do mes / 30).
+# A empresa paga os primeiros DIAS_EMPRESA dias de cada atestado; dai em diante e o INSS.
+# Salario de hoje (rh_pessoas_ativas); quem ja saiu usa a media do CC na filial, ou da filial.
+# Salario abaixo de SAL_HORA_LIMITE e valor-hora (horista): vira mensal pelas horas do mes.
+DIAS_EMPRESA = 15
+SAL_HORA_LIMITE = 100
+HORAS_MES_PADRAO = 220
+# CTEs s (por matricula), sc (media do CC na filial) e sf (media da filial): sal = salario do mes, hrs = horas do mes
+_SAL = f"""s AS (SELECT trim(FIL) AS fil, trim(MAT) AS mat, trim(CC) AS cc,
+                  CASE WHEN SAL < {SAL_HORA_LIMITE} AND HRS > 0 THEN SAL * HRS ELSE SAL END AS sal,
+                  CASE WHEN HRS > 0 THEN HRS ELSE {HORAS_MES_PADRAO} END AS hrs
+           FROM {B}.rh_pessoas_ativas WHERE SAL > 0),
+sc AS (SELECT fil, cc, avg(sal) AS sal, avg(hrs) AS hrs FROM s GROUP BY 1, 2),
+sf AS (SELECT fil, avg(sal) AS sal, avg(hrs) AS hrs FROM s GROUP BY 1)"""
 view("vw_med_atestados", f"""
-SELECT {FIL('FIL')} AS filial, {CC('CC', 'CCD')} AS centro_custo, {DT('INI')} AS dt_inicio, {DT('FIM')} AS dt_fim,
-       coalesce(nullif(CIDD, ''), nullif(CID, ''), 'Sem CID') AS diagnostico
-FROM {B}.med_atestados
+WITH {_SAL},
+a AS (
+  SELECT m.FIL, m.CC, m.CCD, {DT('m.INI')} AS dt_inicio, {DT('m.FIM')} AS dt_fim,
+         coalesce(nullif(m.CIDD, ''), nullif(m.CID, ''), 'Sem CID') AS diagnostico,
+         coalesce(s.sal, sc.sal, sf.sal) / 30 AS salario_dia
+  FROM {B}.med_atestados m
+  LEFT JOIN s  ON s.fil = trim(m.FIL) AND s.mat = trim(m.MAT)
+  LEFT JOIN sc ON sc.fil = trim(m.FIL) AND sc.cc = trim(m.CC)
+  LEFT JOIN sf ON sf.fil = trim(m.FIL)
+)
+SELECT {FIL('FIL')} AS filial, {CC('CC', 'CCD')} AS centro_custo, dt_inicio, dt_fim, diagnostico,
+       greatest(coalesce(datediff(dt_fim, dt_inicio) + 1, 1), 1) AS dias,
+       least(greatest(coalesce(datediff(dt_fim, dt_inicio) + 1, 1), 1), {DIAS_EMPRESA}) AS dias_empresa,
+       least(greatest(coalesce(datediff(dt_fim, dt_inicio) + 1, 1), 1), {DIAS_EMPRESA}) * salario_dia AS custo_absenteismo
+FROM a
 """)
 
 # Acidentes (sem dados pessoais): CC do acidente (TNC_CC) ou, sem ele, o CC do funcionario
@@ -864,21 +935,79 @@ FROM {B}.med_acidentes
 
 view("vw_med_mes", f"""
 WITH a AS (SELECT filial, date_trunc('MONTH', dt_inicio) AS mes, count(*) AS atestados,
-                  sum(coalesce(datediff(dt_fim, dt_inicio) + 1, 1)) AS dias_atestado
+                  sum(dias) AS dias_atestado, sum(custo_absenteismo) AS custo_absenteismo
            FROM {TODAS(f'{G}.vw_med_atestados')} GROUP BY 1, 2),
      c AS (SELECT filial, date_trunc('MONTH', dt) AS mes, count(*) AS acidentes,
                   sum(CASE WHEN AFA = 'S' THEN 1 ELSE 0 END) AS acidentes_com_afastamento
            FROM {TODAS(f"(SELECT {FIL('FIL')} AS filial, {DT('DT')} AS dt, AFA FROM {B}.med_acidentes)")} GROUP BY 1, 2)
 SELECT coalesce(a.filial, c.filial) AS filial, coalesce(a.mes, c.mes) AS mes,
        coalesce(atestados, 0) AS atestados, coalesce(dias_atestado, 0) AS dias_atestado,
+       coalesce(custo_absenteismo, 0) AS custo_absenteismo,
        coalesce(acidentes, 0) AS acidentes, coalesce(acidentes_com_afastamento, 0) AS acidentes_com_afastamento
 FROM a FULL OUTER JOIN c ON a.filial = c.filial AND a.mes = c.mes
 """)
 
 view("vw_med_cid", f"""
-SELECT filial, diagnostico, count(*) AS atestados,
-       sum(coalesce(datediff(dt_fim, dt_inicio) + 1, 1)) AS dias
+SELECT filial, diagnostico, count(*) AS atestados, sum(dias) AS dias, sum(custo_absenteismo) AS custo_absenteismo
 FROM {TODAS(f'{G}.vw_med_atestados')} GROUP BY 1, 2
+""")
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## Ponto eletronico (horas extras, atrasos e faltas)
+# MAGIC Apontamentos das marcacoes importadas para o Protheus (SPC do periodo aberto + SPH dos fechados), ja em horas
+# MAGIC decimais e sem as horas abonadas. **Classe do evento:** primeiro a lista `EVENTOS_PONTO` (codigos da SP9);
+# MAGIC sem ela, pela descricao do evento. Confira a tabela "Eventos do ponto" no dashboard: o que cair em
+# MAGIC "Outros" e nao deveria, inclua em `EVENTOS_PONTO`.
+# MAGIC
+# MAGIC **Valor estimado:** horas x salario-hora (salario / horas do mes). Hora extra soma o percentual da verba
+# MAGIC da folha ligada ao evento (`P9_CODFOL` -> `RV_PERC`; sem percentual, `PERC_HE_PADRAO`).
+
+# COMMAND ----------
+
+# codigo do evento (SP9) -> classe. Tem prioridade sobre a descricao. Ex.: {"105": "Hora extra", "420": "Atraso"}
+EVENTOS_PONTO = {}
+PERC_HE_PADRAO = 50
+_v_evt = ", ".join(f"('{c}', '{k}')" for c, k in EVENTOS_PONTO.items()) or "(CAST(NULL AS STRING), CAST(NULL AS STRING))"
+view("vw_pon_eventos", f"""
+WITH cfg AS (SELECT * FROM VALUES {_v_evt} AS t(cod, classe))
+SELECT trim(e.PD) AS evento, coalesce(nullif(trim(e.D), ''), trim(e.PD)) AS evento_desc,
+       coalesce(cfg.classe,
+         CASE WHEN upper(e.D) RLIKE 'EXTRA|(^|[^A-Z])H[.]? ?E([^A-Z]|$)' THEN 'Hora extra'
+              WHEN upper(e.D) RLIKE 'ATRASO'                THEN 'Atraso'
+              WHEN upper(e.D) RLIKE 'SA[IÍ]DA ANT'      THEN 'Saída antecipada'
+              WHEN upper(e.D) RLIKE 'FALTA'                 THEN 'Falta'
+              ELSE 'Outros' END) AS classe,
+       nullif(trim(e.VERBA), '') AS verba, CAST(e.PERC AS DOUBLE) AS perc_verba
+FROM {B}.pon_eventos e LEFT JOIN cfg ON cfg.cod = trim(e.PD)
+""")
+
+# agregado por filial x mes x CC x evento (sem matricula); o valor usa o salario de cada pessoa antes de agregar
+view("vw_pon_apontamentos", f"""
+WITH {_SAL},
+p AS (
+  SELECT trim(a.FIL) AS fil, trim(a.MAT) AS mat, trim(a.CC) AS cc, {YM('a.YM')} AS mes, trim(a.PD) AS evento,
+         greatest(CAST(a.H AS DOUBLE) - coalesce(CAST(a.AB AS DOUBLE), 0), 0) AS horas,
+         coalesce(CAST(a.AB AS DOUBLE), 0) AS horas_abonadas, CAST(a.N AS BIGINT) AS ocorrencias
+  FROM {B}.pon_apontamentos a
+),
+v AS (
+  SELECT p.*, {FIL('p.fil')} AS filial, {CC('p.cc')} AS centro_custo,
+         coalesce(e.evento_desc, p.evento) AS evento_desc, coalesce(e.classe, 'Outros') AS classe,
+         coalesce(s.sal, sc.sal, sf.sal) / coalesce(s.hrs, sc.hrs, sf.hrs, {HORAS_MES_PADRAO}) AS salario_hora,
+         CASE WHEN e.classe = 'Hora extra' THEN 1 + coalesce(nullif(e.perc_verba, 0), {PERC_HE_PADRAO}) / 100 ELSE 1 END AS fator
+  FROM p
+  LEFT JOIN {G}.vw_pon_eventos e ON e.evento = p.evento
+  LEFT JOIN s  ON s.fil = p.fil AND s.mat = p.mat
+  LEFT JOIN sc ON sc.fil = p.fil AND sc.cc = p.cc
+  LEFT JOIN sf ON sf.fil = p.fil
+)
+SELECT filial, mes, centro_custo, evento, evento_desc, classe,
+       sum(horas) AS horas, sum(horas_abonadas) AS horas_abonadas, sum(ocorrencias) AS ocorrencias,
+       count(DISTINCT fil, mat) AS pessoas, sum(horas * salario_hora * fator) AS valor
+FROM v WHERE mes IS NOT NULL
+GROUP BY filial, mes, centro_custo, evento, evento_desc, classe
 """)
 
 # COMMAND ----------
@@ -1043,166 +1172,6 @@ WHERE alerta IS NOT NULL
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Diretoria - mapa de resultado
-# MAGIC Views no schema **`<catalogo>.diretoria`**, separado do gold, para o acesso ficar restrito ao grupo da diretoria.
-# MAGIC
-# MAGIC | Linha | Origem |
-# MAGIC |---|---|
-# MAGIC | Receita (entrou) | faturamento: notas de saída que geram duplicata, menos devoluções, pelo mês de emissão |
-# MAGIC | Frota | pagamentos com natureza de combustível, manutenção de frota/equipamentos e locação de máquinas e veículos |
-# MAGIC | Pessoal | salários, férias, 13º, rescisões, encargos, benefícios e saúde/segurança do trabalho |
-# MAGIC | Administrativo | despesas gerais, aluguéis e utilidades, TI, seguros, viagens, marketing, tributos e tarifas |
-# MAGIC | Processos judiciais | naturezas de jurídico, processos e acordos |
-# MAGIC | Demais custos da operação | terceirizados, materiais, resíduos, retenções e impostos sobre faturamento/lucro |
-# MAGIC | Saldo | receita - todos os custos acima |
-# MAGIC
-# MAGIC Custos = pagamentos (baixas do contas a pagar) pelo mês do pagamento, classificados pela natureza
-# MAGIC (mesma tabela de `scripts/mapa_dre.py`). **Ficam fora do saldo** e aparecem na conferência: empréstimos e
-# MAGIC financiamentos, compra de bens (investimento), parcelamento de tributos, adiantamentos/transferências e
-# MAGIC baixas sem saída de caixa (liquidação, fatura, compensação).
-
-# COMMAND ----------
-
-D = f"{CATALOGO}.diretoria"
-GRUPO_DIRETORIA = "diretoria"          # grupo do Databricks (Settings > Identity and access) que pode ver o mapa
-spark.sql(f"CREATE SCHEMA IF NOT EXISTS {D}")
-
-# natureza -> grupo de custo (copia de scripts/mapa_dre.py; manter as duas iguais)
-NAT_GRUPO = {
-    "DED": "210014 210015 210001",
-    "TER": "310002 311064 311031 311008 311038 311003 311006 311015 311048 311014 311061 311007 311107"
-            " 311105 311001 311032 311025 260003 311090 311023 311054 311009 310009 242001 311056 311104"
-            " 110003 110006",
-    "LOC": "310001 311002 311017 311018 311042 311019 311026 311046 311057 311082 311106 311110 311043"
-            " 311012 290001 311034 311111 311010 310011 311033 311091",
-    "COMB": "311096 311095 290002 311094 311037",
-    "MAN": "290003 290004 280001 290011 290014 290012 290015 311100 311108 311022 311053 311097 290010"
-            " 311092",
-    "MAT": "230003 230001 310007 311060 344003 310003 231001 231004 230002 230004 410032 410079 112009",
-    "RES": "311070 311035 311059 311011 311049 311045 411113",
-    "RET": "210004 210005 210006 210007 210008 210010 410060 240004",
-    "SAL": "260001 262001 263001 264001 260005 267001 261002 260002 410039 260006 260008 410063",
-    "ENC": "269001 269002 264002 269003 269005 269006 269007 311051",
-    "BEN": "261003 261006 261004 261012 261007 261013 261017 311030 311029 311028 311081 311020 311024"
-            " 410071 410045 260007 261001 302002",
-    "SST": "265003 265002 266001 265005 311021 410062 311101 311083 411104",
-    "ADM": "271006 271007 271012 420000 420001 420002 410033 271014 270001 270002 270003 271002 311047"
-            " 311109 311074 272002 410035 410093 273002 311076 311080 410052 280005 311086",
-    "JUR": "311044 272003 311013 271009 271008 210013 271005 311050 410058 210018",
-    "ALU": "240003 240005 240001 240002 311016 311040 311077 250001 250002 330001 330002 311004 330003"
-            " 280002 280003 280004 281001 311068 410034 311069 311084 311079",
-    "TI": "341004 263003 272004 311071 311072 410057 311005 311075 311073 311052",
-    "TRIB": "241003 344002 290008 410069 241001 241002 241004 311102 311085 411114 271011 271001 290009"
-            " 410067 290007 211003",
-    "SEG": "261011 290005 290016 242002 310005",
-    "VIA": "410048 301001 300001 300002 301003 302001 301005 310006 410047 271003 290013",
-    "MKT": "410054 410100 321003 321002 311027 410099 321004 410061 311041 320001 410092",
-    "TAR": "360003 360005 360006",
-    "IR": "210016 210017",
-    "CAPEX": "341002 342001 342002 341003 340002 343001 410053 341001 343002 410070 344001",
-    "PARC": "351002",
-    "MOV": "271013 380001 380002 411111 112006 112002 311093 271010",
-}
-PREFIXO_GRUPO = {"29": "MAN", "31": "TER", "27": "ADM", "28": "ALU", "26": "SAL", "41": "ADM", "42": "ADM", "23": "MAT",
-                 "24": "TRIB", "21": "RET", "30": "VIA", "33": "ALU", "34": "CAPEX", "36": "TAR", "38": "MOV", "11": "MOV"}
-GRUPO_DESC = {
-    "DED": "Impostos sobre o faturamento", "TER": "Serviços terceirizados",
-    "LOC": "Locação de máquinas, veículos e equipamentos", "COMB": "Combustíveis e lubrificantes",
-    "MAN": "Manutenção de frota e equipamentos", "MAT": "Materiais e insumos operacionais",
-    "RES": "Tratamento e destinação de resíduos", "RET": "Retenções de terceiros recolhidas",
-    "SAL": "Salários, férias, 13º e rescisões", "ENC": "Encargos sociais", "BEN": "Benefícios",
-    "SST": "Saúde e segurança do trabalho", "ADM": "Administrativas gerais", "JUR": "Jurídico, processos e acordos",
-    "ALU": "Aluguéis, condomínio e utilidades", "TI": "TI e sistemas", "TRIB": "Tributos, taxas e licenças",
-    "SEG": "Seguros", "VIA": "Viagens e deslocamentos", "MKT": "Marketing, comissões e doações",
-    "OUT": "Outras despesas", "TAR": "Tarifas bancárias", "IR": "IRPJ e CSLL",
-    "CAPEX": "Investimentos (bens comprados sem financiamento)", "PARC": "Parcelamento de tributos",
-    "MOV": "Adiantamentos, aportes e outras movimentações",
-}
-# grupo de custo -> linha do mapa (a ordem define a ordem das linhas; a Receita e a 0, o Saldo a 9)
-LINHA_GRUPO = {
-    "Frota": ["COMB", "MAN", "LOC"],
-    "Pessoal": ["SAL", "ENC", "BEN", "SST"],
-    "Administrativo": ["ADM", "ALU", "TI", "SEG", "VIA", "MKT", "TRIB", "TAR", "OUT"],
-    "Processos judiciais": ["JUR"],
-    "Demais custos da operação": ["TER", "MAT", "RES", "RET", "DED", "IR"],
-    "Fora do saldo": ["CAPEX", "PARC", "MOV"],
-}
-# pagamentos de financiamento/emprestimo (regras de scripts/mapa_dre.py)
-NAT_FIN = ["111006", "268002", "268003", "268006", "311103", "350001", "350002", "350003", "351001", "352001",
-           "353001", "353003"]
-NAT_BEM = ["341002", "341003", "342001", "342002"]
-RE_FIN = (r"EMPREST|FINANCIAMENT|CAPITAL DE GIRO|CONSORCIO|LEASING|FINAME|\bFCO\b|MUTUO|BNDES|LIMITE DE CREDITO|"
-          r"OPERACOES FINANCEIRAS|ABERTURA CREDITO")
-RE_BANCO = (r"\bBANCO\b|\bBANK\b|FINANCIAMENTOS|LEASING|CAIXA ECONOMICA|SANTANDER|ITAU|BRADESCO S|BNDES|SICOOB|SICREDI|"
-            r"ADMINISTRADORA DE CONSORCIOS|CREDITO|DAYCOVAL|SOFISA")
-
-def _lista(xs):
-    return ", ".join(f"'{x}'" for x in xs)
-
-def _rx(r):
-    """Regex para literal do Spark SQL (a barra invertida precisa ser dobrada)."""
-    return r.replace("\\", "\\\\")
-
-_v_nat = ", ".join(f"('{c}', '{g}')" for g, s in NAT_GRUPO.items() for c in s.split())
-_v_pre = ", ".join(f"('{p}', '{g}')" for p, g in PREFIXO_GRUPO.items())
-_v_lin = ", ".join(f"('{g}', '{GRUPO_DESC[g]}', '{l}', {i})"
-                   for i, (l, gs) in enumerate(LINHA_GRUPO.items(), start=1) for g in gs)
-
-# Um pagamento por linha, ja com a linha do mapa (ou 'Fora do saldo' e o motivo).
-view(f"{D}.vw_dir_pagamentos", f"""
-WITH p AS (
-  SELECT {FIL('FILIAL')} AS filial, trim(FILIAL) AS cod_filial,
-         {DT('PAGO_EM')} AS dt_pagamento, date_trunc('MONTH', {DT('PAGO_EM')}) AS mes,
-         trim(NATUREZA) AS natureza, trim(NATUREZA_DESC) AS natureza_desc, trim(FORNECEDOR) AS fornecedor,
-         CAST(PAGO AS DOUBLE) AS valor, upper(trim(MOTBX)) AS motbx, upper(trim(TIPODOC)) AS tipodoc
-  FROM {B}.fin_pagamentos
-),
-nat AS (SELECT * FROM VALUES {_v_nat} AS t(cod, grp)),
-pre AS (SELECT * FROM VALUES {_v_pre} AS t(prefixo, grp)),
-lin AS (SELECT * FROM VALUES {_v_lin} AS t(grp, grupo, linha, ordem)),
-c AS (
-  SELECT p.*, coalesce(n.grp, pr.grp, 'OUT') AS grp,
-         p.motbx IN ('LIQ', 'FAT', 'CMP') OR p.tipodoc = 'CP' AS sem_caixa,
-         p.natureza IN ({_lista(NAT_FIN)})
-           OR upper(coalesce(p.natureza_desc, '')) RLIKE '{_rx(RE_FIN)}'
-           OR (p.natureza IN ({_lista(NAT_BEM)}) AND upper(coalesce(p.fornecedor, '')) RLIKE '{_rx(RE_BANCO)}')
-           AS financiamento
-  FROM p
-  LEFT JOIN nat n ON n.cod = p.natureza
-  LEFT JOIN pre pr ON pr.prefixo = left(p.natureza, 2)
-)
-SELECT c.filial, c.cod_filial, c.dt_pagamento, c.mes, c.natureza, c.natureza_desc, c.fornecedor, c.valor,
-       l.grupo,
-       CASE WHEN c.sem_caixa OR c.financiamento THEN 'Fora do saldo' ELSE l.linha END AS linha,
-       CASE WHEN c.sem_caixa OR c.financiamento THEN 99 ELSE l.ordem END AS ordem,
-       CASE WHEN c.sem_caixa      THEN 'Baixa sem saída de caixa (liquidação, fatura ou compensação)'
-            WHEN c.financiamento  THEN 'Empréstimo / financiamento'
-            WHEN l.linha = 'Fora do saldo' THEN l.grupo END AS motivo_fora
-FROM c JOIN lin l ON l.grp = c.grp
-WHERE c.mes IS NOT NULL
-""")
-
-view(f"{D}.vw_dir_receita", f"""
-SELECT {FIL('FIL')} AS filial, {YM('MES')} AS mes,
-       sum(CASE WHEN upper(trim(TIPO)) = 'DEVOLUCAO' THEN 0 ELSE CAST(BRUTO AS DOUBLE) END) AS faturado,
-       sum(CASE WHEN upper(trim(TIPO)) = 'DEVOLUCAO' THEN CAST(BRUTO AS DOUBLE) ELSE 0 END) AS devolucoes,
-       sum(CASE WHEN upper(trim(TIPO)) = 'DEVOLUCAO' THEN -1 ELSE 1 END * CAST(BRUTO AS DOUBLE)) AS receita
-FROM {B}.fin_faturamento
-WHERE {YM('MES')} IS NOT NULL
-GROUP BY 1, 2
-""")
-
-# Mapa em formato longo: filial x mes x linha. Receita positiva, custos positivos (o dashboard calcula o saldo).
-view(f"{D}.vw_dir_mapa", f"""
-SELECT filial, mes, 'Receita' AS linha, 0 AS ordem, receita AS valor FROM {D}.vw_dir_receita
-UNION ALL
-SELECT filial, mes, linha, ordem, sum(valor) FROM {D}.vw_dir_pagamentos
-WHERE linha <> 'Fora do saldo' GROUP BY filial, mes, linha, ordem
-""")
-
-# COMMAND ----------
-
-# MAGIC %md
 # MAGIC ## Cria as views
 # MAGIC A ordem importa: algumas views usam outras (por isso a criacao segue a ordem em que foram declaradas).
 
@@ -1211,7 +1180,7 @@ WHERE linha <> 'Fora do saldo' GROUP BY filial, mes, linha, ordem
 resultado = []
 for nome, sql in VIEWS.items():
     try:
-        alvo = nome if "." in nome else f"{G}.{nome}"      # nome com schema = fora do gold (ex.: diretoria)
+        alvo = f"{G}.{nome}"
         spark.sql(f"CREATE OR REPLACE VIEW {alvo} AS {sql}")
         linhas = spark.sql(f"SELECT count(*) AS n FROM {alvo}").first().n
         resultado.append((nome, linhas, "ok"))
@@ -1219,21 +1188,3 @@ for nome, sql in VIEWS.items():
         resultado.append((nome, 0, str(e).split("\n")[0][:300]))
 
 display(spark.createDataFrame(resultado, "view string, linhas long, status string"))
-
-# COMMAND ----------
-
-# MAGIC %md
-# MAGIC ## Acesso da diretoria
-# MAGIC Libera o schema `diretoria` so para o grupo `GRUPO_DIRETORIA`. Nao revoga nada: se o catalogo inteiro
-# MAGIC estiver liberado para todos (grant em `quebec`), retire esse grant, senao o schema herda o acesso.
-
-# COMMAND ----------
-
-for cmd in (f"GRANT USE SCHEMA ON SCHEMA {D} TO `{GRUPO_DIRETORIA}`",
-            f"GRANT SELECT ON SCHEMA {D} TO `{GRUPO_DIRETORIA}`"):
-    try:
-        spark.sql(cmd)
-        print("ok:", cmd)
-    except Exception as e:
-        print("ERRO:", cmd, "->", str(e).split("\n")[0][:200])
-display(spark.sql(f"SHOW GRANTS ON SCHEMA {D}"))

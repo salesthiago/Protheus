@@ -166,6 +166,8 @@ CARGAS = [
     # ("med_custo_pessoa",                "/bi/medicina/custo-pessoa",             {"vbruto": "...", "vencargo": "..."}),
     ("med_atestados",                     "/bi/medicina/atestados",                None),
     ("med_acidentes",                     "/bi/medicina/acidentes",                None),
+    ("pon_apontamentos",                  "/bi/ponto/apontamentos",                None),
+    ("pon_eventos",                       "/bi/ponto/eventos",                     None),
     ("mnt_bens",                          "/bi/frota/bens",                        None),
     ("mnt_ordens",                        "/bi/frota/ordens",                      None),
     ("mnt_pecas",                         "/bi/frota/pecas",                       None),

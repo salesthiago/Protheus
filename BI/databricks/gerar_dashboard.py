@@ -1,8 +1,7 @@
 """Gera um AI/BI Dashboard do Databricks por area (pasta dashboards/) a partir das views gold.
 
 Uso:  python gerar_dashboard.py [catalogo]      (padrao: quebec)
-Saida: dashboards/Dashboard_<Area>.lvdash.json (Financeiro, Compras, Frota, Estoque, Pessoas, Contratos, Usuarios, Diretoria).
-Diretoria: le o schema <catalogo>.diretoria; compartilhe o dashboard so com o grupo da diretoria.
+Saida: dashboards/Dashboard_<Area>.lvdash.json (Financeiro, Compras, Frota, Estoque, Pessoas, Contratos, Usuarios).
 Depois, no Databricks: Dashboards > seta ao lado de "Create dashboard" > Import dashboard from file,
 um arquivo por vez. Cada area vira um dashboard separado, com permissao de acesso propria.
 
@@ -20,7 +19,7 @@ Aprovacao (posicao em aberto) o padrao e largo (2000-2099), para abrir com tudo.
   - Compras: emissao do pedido (aprovacao e lead time), da SC e digitacao da NF; CC do item.
   - Frota: abertura da OS / data do abastecimento; CC da OS / do abastecimento.  Pessoas: competencia / data do atestado ou acidente; o quadro so filtra CC.
   - Contratos: entrega da medicao, data da revisao e vigencia; CC do item medido.
-Estoque e Diretoria seguem como estavam.
+Estoque segue como estava.
 """
 import json
 import sys
@@ -29,7 +28,6 @@ from pathlib import Path
 
 CAT = sys.argv[1] if len(sys.argv) > 1 else "quebec"
 G = f"{CAT}.gold"
-DIR = f"{CAT}.diretoria"      # schema com acesso so da diretoria
 
 datasets, pages = [], []
 _seq = [0]
@@ -989,7 +987,8 @@ salvar("Estoque")
 # Filtros: filial, centro de custo e periodo (padrao: ano corrente). O quadro e a situacao de hoje:
 # segue filial e CC, mas nao o periodo. Movimento e folha pela competencia; saude pela data do atestado/acidente.
 _VQ, _VAD, _VFO = f"{G}.vw_rh_quadro", f"{G}.vw_rh_adm_dem", f"{G}.vw_rh_folha"
-_VMA, _VMC = f"{G}.vw_med_atestados", f"{G}.vw_med_acidentes"
+_VMA, _VMC, _VCU = f"{G}.vw_med_atestados", f"{G}.vw_med_acidentes", f"{G}.vw_rh_custo"
+_VPO = f"{G}.vw_pon_apontamentos"
 F_FC = f"{F_FIL} AND {F_CC}"
 
 
@@ -1002,10 +1001,12 @@ WITH q AS (SELECT sum(N) AS headcount,
                   sum(CASE WHEN SIT = 'A' THEN N ELSE 0 END) AS afastados,
                   sum(CASE WHEN SIT = 'F' THEN N ELSE 0 END) AS em_ferias
            FROM {_VQ} WHERE {F_FC}),
-     d AS (SELECT sum(ADM) AS adm_periodo, sum(DEM) AS dem_periodo FROM {_VAD} WHERE {F_FC} AND {F_MES()})
-SELECT q.*, d.*, try_divide(d.dem_periodo, q.headcount) AS turnover_periodo,
+     d AS (SELECT sum(ADM) AS adm_periodo, sum(DEM) AS dem_periodo FROM {_VAD} WHERE {F_FC} AND {F_MES()}),
+     a AS (SELECT coalesce(sum(custo_absenteismo), 0) AS custo_absenteismo, coalesce(sum(dias_empresa), 0) AS dias_absenteismo
+           FROM {_VMA} WHERE {F_FC} AND {F_PER('dt_inicio')})
+SELECT q.*, d.*, a.*, try_divide(d.dem_periodo, q.headcount) AS turnover_periodo,
        try_divide(q.afastados, q.headcount) AS pct_afastados
-FROM q CROSS JOIN d""", [_VQ, _VAD])
+FROM q CROSS JOIN d CROSS JOIN a""", [_VQ, _VAD, _VMA])
 d_mov = ds_rh("rh_mov", "Pessoas - movimento", f"""
 SELECT mes, 'Admissões' AS tipo, sum(ADM) AS pessoas FROM {_VAD} WHERE {F_FC} AND {F_MES()} GROUP BY mes
 UNION ALL
@@ -1019,25 +1020,31 @@ SELECT centro_custo, sum(N) AS pessoas, sum(CASE WHEN SIT = 'A' THEN N ELSE 0 EN
 FROM {_VQ} WHERE {F_FC} GROUP BY centro_custo ORDER BY pessoas DESC LIMIT 15""", [_VQ], datas=False)
 d_med = ds_rh("med_mes", "Saúde - por mês", f"""
 WITH a AS (SELECT date_trunc('MONTH', dt_inicio) AS mes, count(*) AS atestados,
-                  sum(coalesce(datediff(dt_fim, dt_inicio) + 1, 1)) AS dias_atestado
+                  sum(dias) AS dias_atestado, sum(custo_absenteismo) AS custo_absenteismo
            FROM {_VMA} WHERE {F_FC} AND {F_PER('dt_inicio')} GROUP BY 1),
      c AS (SELECT date_trunc('MONTH', dt_acidente) AS mes, count(*) AS acidentes,
                   count_if(com_afastamento) AS acidentes_com_afastamento
            FROM {_VMC} WHERE {F_FC} AND {F_PER('dt_acidente')} GROUP BY 1)
 SELECT coalesce(a.mes, c.mes) AS mes,
        coalesce(atestados, 0) AS atestados, coalesce(dias_atestado, 0) AS dias_atestado,
+       coalesce(custo_absenteismo, 0) AS custo_absenteismo,
        coalesce(acidentes, 0) AS acidentes, coalesce(acidentes_com_afastamento, 0) AS acidentes_com_afastamento
 FROM a FULL OUTER JOIN c ON a.mes = c.mes ORDER BY mes""", [_VMA, _VMC])
 d_cid = ds_rh("med_cid", "Saúde - diagnósticos", f"""
-SELECT diagnostico, count(*) AS atestados, sum(coalesce(datediff(dt_fim, dt_inicio) + 1, 1)) AS dias
+SELECT diagnostico, count(*) AS atestados, sum(dias) AS dias, sum(custo_absenteismo) AS custo_absenteismo
 FROM {_VMA} WHERE {F_FC} AND {F_PER('dt_inicio')}
 GROUP BY diagnostico ORDER BY atestados DESC LIMIT 10""", [_VMA])
-d_rccs = ds_ccs("rh_ccs", [_VQ, _VAD, _VFO, _VMA, _VMC])
+d_abcc = ds_rh("med_abs_cc", "Saúde - absenteísmo por CC", f"""
+SELECT centro_custo, sum(custo_absenteismo) AS custo_absenteismo, sum(dias_empresa) AS dias, count(*) AS atestados
+FROM {_VMA} WHERE {F_FC} AND {F_PER('dt_inicio')}
+GROUP BY centro_custo ORDER BY custo_absenteismo DESC LIMIT 15""", [_VMA])
+d_rccs = ds_ccs("rh_ccs", [_VQ, _VAD, _VFO, _VMA, _VMC, _VCU])
 
 pagina("Pessoas", [
     (2, [(texto("""## Pessoas (somente agregados, sem dados individuais)
 **Turnover no período** = desligamentos no período ÷ quadro atual. **Folha:** proventos e descontos das competências fechadas.
 **Saúde:** atestados e acidentes por mês, e os diagnósticos mais frequentes (pelo CID).
+**Absenteísmo (R$)** = custo dos atestados (detalhe na aba **Absenteísmo e ponto**, junto com horas extras, atrasos e faltas).
 **Filtros:** o período vale para movimento e folha (competência) e para atestados/acidentes (data). O **quadro** é a situação de hoje e segue só filial e centro de custo."""), 6)]),
     filtros(d_rccs),
     (3, [(contador(d_rkpi, "headcount", "Quadro atual", NUM), 1),
@@ -1045,6 +1052,8 @@ pagina("Pessoas", [
          (contador(d_rkpi, "em_ferias", "Em férias", NUM), 1),
          (contador(d_rkpi, "pct_afastados", "% afastados", PCT), 1),
          (contador(d_rkpi, "turnover_periodo", "Turnover no período", PCT), 2)]),
+    (3, [(contador(d_rkpi, "custo_absenteismo", "Absenteísmo dos atestados (R$)", BRL), 3),
+         (contador(d_rkpi, "dias_absenteismo", "Dias de atestado pagos pela empresa", NUM), 3)]),
     (6, [(grafico("bar", d_mov, "Admissões × demissões por mês", ("mes", "Mês"), ("pessoas", "Pessoas"),
                   cor=("tipo", "Movimento"), tipo_x="temporal"), 3),
          (grafico("line", d_fol, "Folha por competência", ("mes", "Mês"),
@@ -1052,7 +1061,151 @@ pagina("Pessoas", [
     (7, [(grafico("bar", d_qcc, "Quadro por centro de custo (top 15)", ("centro_custo", "Centro de custo"), ("pessoas", "Pessoas"), horizontal=True), 3),
          (grafico("line", d_med, "Atestados e acidentes por mês", ("mes", "Mês"),
                   [("atestados", "Atestados"), ("acidentes", "Acidentes")], tipo_x="temporal"), 3)]),
-    (6, [(grafico("bar", d_cid, "Diagnósticos mais frequentes nos atestados", ("diagnostico", "Diagnóstico"), ("atestados", "Atestados"), horizontal=True), 6)]),
+    (6, [(grafico("bar", d_cid, "Diagnósticos mais frequentes nos atestados", ("diagnostico", "Diagnóstico"), ("atestados", "Atestados"), horizontal=True), 3),
+         (tabela(d_cid, "Diagnósticos: dias e custo", [("diagnostico", "Diagnóstico"), ("atestados", "Atestados"),
+                                                      ("dias", "Dias"), ("custo_absenteismo", "Absenteísmo (R$)")]), 3)]),
+])
+
+# ---------------------------------------------------------------- Absenteismo e ponto
+# Atestados (TNY, pela data de inicio) + apontamentos do ponto (SPC/SPH, pelo mes do apontamento): horas ja sem abono.
+# vw_pon_apontamentos fica fora das opcoes dos filtros de filial/CC: se ela falhar, os filtros das outras abas seguem ok.
+F_PO = f"{F_FC} AND {F_MES()}"
+
+
+def _soma_classe(classe, campo, nome):
+    return f"coalesce(sum(CASE WHEN classe = '{classe}' THEN {campo} END), 0) AS {nome}"
+
+
+d_pkpi = ds_rh("pon_kpi", "Ponto - totais", f"""
+WITH p AS (SELECT {_soma_classe('Hora extra', 'horas', 'he_horas')}, {_soma_classe('Hora extra', 'valor', 'he_valor')},
+                  {_soma_classe('Atraso', 'horas', 'atraso_horas')}, {_soma_classe('Atraso', 'valor', 'atraso_valor')},
+                  {_soma_classe('Falta', 'horas', 'falta_horas')}, {_soma_classe('Falta', 'valor', 'falta_valor')},
+                  {_soma_classe('Saída antecipada', 'valor', 'saida_valor')}
+           FROM {_VPO} WHERE {F_PO}),
+     a AS (SELECT coalesce(sum(custo_absenteismo), 0) AS atestado_valor
+           FROM {_VMA} WHERE {F_FC} AND {F_PER('dt_inicio')})
+SELECT p.*, a.atestado_valor + p.atraso_valor + p.falta_valor + p.saida_valor AS absenteismo_total
+FROM p CROSS JOIN a""", [_VMA])
+# atestados em dataset proprio: nao depende do ponto
+d_akpi = ds_rh("med_abs_kpi", "Atestados - totais", f"""
+SELECT coalesce(sum(custo_absenteismo), 0) AS atestado_valor, coalesce(sum(dias_empresa), 0) AS atestado_dias,
+       count(*) AS atestados
+FROM {_VMA} WHERE {F_FC} AND {F_PER('dt_inicio')}""", [_VMA])
+# custo mes a mes por origem: atestados (TNY) e classes do ponto
+d_pmes = ds_rh("pon_mes", "Ponto - por mês", f"""
+SELECT mes, classe AS tipo, sum(horas) AS horas, sum(valor) AS valor FROM {_VPO}
+WHERE {F_PO} AND classe <> 'Outros' GROUP BY mes, classe
+UNION ALL
+SELECT date_trunc('MONTH', dt_inicio) AS mes, 'Atestado' AS tipo, CAST(NULL AS DOUBLE) AS horas, sum(custo_absenteismo) AS valor
+FROM {_VMA} WHERE {F_FC} AND {F_PER('dt_inicio')} GROUP BY 1
+ORDER BY mes""", [_VMA])
+d_pcc = ds_rh("pon_cc", "Ponto - por CC", f"""
+SELECT centro_custo, classe, sum(horas) AS horas, sum(valor) AS valor FROM {_VPO}
+WHERE {F_PO} AND classe IN ('Hora extra', 'Atraso', 'Falta', 'Saída antecipada')
+GROUP BY centro_custo, classe""", [])
+d_pevt = ds_rh("pon_eventos", "Ponto - eventos", f"""
+SELECT classe, evento, evento_desc, sum(horas) AS horas, sum(horas_abonadas) AS horas_abonadas,
+       sum(ocorrencias) AS ocorrencias, sum(valor) AS valor
+FROM {_VPO} WHERE {F_PO} GROUP BY classe, evento, evento_desc
+ORDER BY CASE classe WHEN 'Outros' THEN 1 ELSE 0 END, horas DESC""", [])
+
+pagina("Absenteísmo e ponto", [
+    (2, [(texto("""## Absenteísmo, horas extras e atrasos
+**Atestados:** dias pagos pela empresa (até os 15 primeiros de cada atestado; depois paga o INSS) × salário-dia (salário ÷ 30), pela data de início.
+**Ponto:** apontamentos das marcações importadas para o Protheus (período aberto e fechados), pelo mês, **sem as horas abonadas**. Valor estimado = horas × salário-hora; hora extra com o percentual da verba.
+**Absenteísmo total** = atestados + faltas + atrasos + saídas antecipadas. Quem já saiu usa a média salarial do centro de custo. Eventos em "Outros" não entram nos totais (ver tabela no fim)."""), 6)]),
+    filtros(d_rccs),
+    (3, [(contador(d_pkpi, "absenteismo_total", "Absenteísmo total (R$)", BRL), 2),
+         (contador(d_akpi, "atestado_valor", "Atestados (R$)", BRL), 2),
+         (contador(d_pkpi, "falta_valor", "Faltas (R$)", BRL), 2)]),
+    (3, [(contador(d_pkpi, "atraso_valor", "Atrasos (R$)", BRL), 2),
+         (contador(d_pkpi, "he_valor", "Horas extras (R$ estimado)", BRL), 2),
+         (contador(d_akpi, "atestado_dias", "Dias de atestado pagos", NUM), 2)]),
+    (3, [(contador(d_pkpi, "atraso_horas", "Atrasos (horas)", NUM), 2),
+         (contador(d_pkpi, "falta_horas", "Faltas (horas)", NUM), 2),
+         (contador(d_pkpi, "he_horas", "Horas extras (horas)", NUM), 2)]),
+    (7, [(grafico_soma("bar", d_pmes, "Custo por mês: atestados, faltas, atrasos e horas extras", ("mes", "Mês"),
+                       ("valor", "Valor"), cor=("tipo", "Tipo"), fmt_y=BRL, tipo_x="temporal",
+                       extra=[("horas", "Horas", NUM)]), 3),
+         (grafico_soma("bar", d_pcc, "Horas por centro de custo", ("centro_custo", "Centro de custo"), ("horas", "Horas"),
+                       cor=("classe", "Tipo"), extra=[("valor", "Valor", BRL)], horizontal=True,
+                       descricao="Clique num tipo na legenda para ver só horas extras ou só atrasos"), 3)]),
+    (6, [(grafico("bar", d_med, "Atestados: absenteísmo em R$ por mês", ("mes", "Mês"), ("custo_absenteismo", "Custo"),
+                  fmt_y=BRL, tipo_x="temporal"), 3),
+         (grafico("bar", d_abcc, "Atestados: absenteísmo em R$ por centro de custo (top 15)", ("centro_custo", "Centro de custo"),
+                  ("custo_absenteismo", "Custo"), fmt_y=BRL, horizontal=True), 3)]),
+    (8, [(tabela(d_pevt, "Eventos do ponto", [("classe", "Tipo"), ("evento", "Evento"), ("evento_desc", "Descrição"),
+                                             ("horas", "Horas"), ("horas_abonadas", "Abonadas"),
+                                             ("ocorrencias", "Ocorrências"), ("valor", "Valor estimado")],
+                 descricao="Conferência da classificação: evento em 'Outros' que deveria contar, cadastre em EVENTOS_PONTO no notebook gold"), 6)]),
+])
+
+# ---------------------------------------------------------------- Custo da folha, ferias e rescisoes
+# vw_rh_custo: proventos (+ encargos configurados no gold) da folha fechada, pelo roteiro. Periodo = competencia.
+F_CU_RH = f"{F_FC} AND {F_MES()}"
+d_ckpi = ds_rh("rh_custo_kpi", "Custos - totais", f"""
+WITH c AS (SELECT sum(valor) AS custo_total,
+                  sum(CASE WHEN tipo_custo = 'Folha mensal' THEN valor END) AS custo_folha,
+                  sum(CASE WHEN tipo_custo = 'Férias' THEN valor END) AS custo_ferias,
+                  sum(CASE WHEN tipo_custo = 'Rescisão' THEN valor END) AS custo_rescisao,
+                  sum(CASE WHEN tipo_custo = '13º salário' THEN valor END) AS custo_13,
+                  count(DISTINCT mes) AS meses
+           FROM {_VCU} WHERE {F_CU_RH}),
+     d AS (SELECT sum(DEM) AS desligamentos FROM {_VAD} WHERE {F_FC} AND {F_MES()})
+SELECT c.*, d.desligamentos, try_divide(c.custo_rescisao, d.desligamentos) AS custo_medio_rescisao,
+       try_divide(c.custo_folha, c.meses) AS folha_media_mes
+FROM c CROSS JOIN d""", [_VCU, _VAD])
+d_cmes = ds_rh("rh_custo_mes", "Custos - por mês", f"""
+SELECT mes, tipo_custo, sum(valor) AS valor FROM {_VCU} WHERE {F_CU_RH}
+GROUP BY mes, tipo_custo ORDER BY mes""", [_VCU])
+d_ccc = ds_rh("rh_custo_cc", "Custos - por CC", f"""
+WITH c AS (SELECT centro_custo, tipo_custo, valor FROM {_VCU} WHERE {F_CU_RH}),
+     t AS (SELECT centro_custo AS cc_top FROM c GROUP BY centro_custo ORDER BY sum(valor) DESC LIMIT 15)
+SELECT c.centro_custo, c.tipo_custo, sum(c.valor) AS valor
+FROM c JOIN t ON t.cc_top = c.centro_custo
+GROUP BY c.centro_custo, c.tipo_custo""", [_VCU])
+d_cfr = ds_rh("rh_custo_fer_res", "Custos - férias e rescisões por mês", f"""
+SELECT mes, sum(CASE WHEN tipo_custo = 'Férias' THEN valor ELSE 0 END) AS ferias,
+       sum(CASE WHEN tipo_custo = 'Rescisão' THEN valor ELSE 0 END) AS rescisao
+FROM {_VCU} WHERE {F_CU_RH} GROUP BY mes ORDER BY mes""", [_VCU])
+
+
+def _ds_verbas(nome, tipo):
+    return ds_rh(nome, f"Custos - verbas de {tipo.lower()}", f"""
+SELECT verba, verba_desc, natureza, sum(valor) AS valor FROM {_VCU}
+WHERE {F_CU_RH} AND tipo_custo = '{tipo}'
+GROUP BY verba, verba_desc, natureza ORDER BY valor DESC LIMIT 20""", [_VCU])
+
+
+d_vtipo = ds_rh("rh_verbas_tipo", "Custos - classificação das verbas", f"""
+SELECT tipo_custo, roteiro, verba, verba_desc, sum(valor) AS valor FROM {_VCU} WHERE {F_CU_RH}
+GROUP BY tipo_custo, roteiro, verba, verba_desc ORDER BY valor DESC LIMIT 200""", [_VCU])
+d_vfer, d_vres = _ds_verbas("rh_verbas_ferias", "Férias"), _ds_verbas("rh_verbas_rescisao", "Rescisão")
+_COLS_VERBA = [("verba", "Verba"), ("verba_desc", "Descrição"), ("natureza", "Natureza"), ("valor", "Valor")]
+
+pagina("Custo da folha, férias e rescisões", [
+    (2, [(texto("""## Custo da folha, férias e rescisões
+Proventos pagos nas competências **fechadas**, separados pelo roteiro da folha: **folha mensal** (FOL), **férias** (FER), **rescisão** (RES) e **13º** (131/132).
+**Custo médio por rescisão** = custo de rescisões ÷ desligamentos no período. **Filtros:** o período é a competência da folha."""), 6)]),
+    filtros(d_rccs, "Competência de", "Competência até"),
+    (3, [(contador(d_ckpi, "custo_total", "Custo total", BRL), 2),
+         (contador(d_ckpi, "custo_folha", "Folha mensal", BRL), 2),
+         (contador(d_ckpi, "folha_media_mes", "Folha média por mês", BRL), 2)]),
+    (3, [(contador(d_ckpi, "custo_ferias", "Férias", BRL), 2),
+         (contador(d_ckpi, "custo_rescisao", "Rescisões", BRL), 2),
+         (contador(d_ckpi, "custo_medio_rescisao", "Custo médio por rescisão", BRL), 2)]),
+    (7, [(grafico("bar", d_cmes, "Custo de pessoal por competência", ("mes", "Competência"), ("valor", "Valor"),
+                  cor=("tipo_custo", "Tipo"), fmt_y=BRL, tipo_x="temporal"), 3),
+         (grafico("bar", d_ccc, "Custo por centro de custo (top 15)", ("centro_custo", "Centro de custo"), ("valor", "Valor"),
+                  cor=("tipo_custo", "Tipo"), fmt_y=BRL, horizontal=True), 3)]),
+    (6, [(grafico("bar", d_cfr, "Férias × rescisões por competência", ("mes", "Competência"),
+                  [("ferias", "Férias"), ("rescisao", "Rescisões")], fmt_y=BRL, tipo_x="temporal", agrupado=True), 6)]),
+    (7, [(tabela(d_vfer, "Maiores verbas de férias", _COLS_VERBA), 3),
+         (tabela(d_vres, "Maiores verbas de rescisão", _COLS_VERBA), 3)]),
+    (8, [(tabela(d_vtipo, "Conferência: tipo de custo de cada verba",
+                 [("tipo_custo", "Tipo"), ("roteiro", "Roteiro"), ("verba", "Verba"), ("verba_desc", "Descrição"),
+                  ("valor", "Valor")],
+                 descricao="Classificação pela descrição da verba. Verba no tipo errado: cadastre em VERBA_TIPO no notebook gold"), 6)]),
 ])
 salvar("Pessoas")
 
@@ -1319,82 +1472,5 @@ pagina("Usuários e licenças", [
                  descricao="Base para conferir com a TOTVS: dias e horas em que cada usuário teve registro no sistema"), 6)]),
 ])
 salvar("Usuarios")
-
-# ================================================================= DIRETORIA (acesso restrito)
-# Filtros: filial + mes entre :data_inicio e :data_fim (padrao: ano corrente).
-_ano = date.today().year
-PERIODO = (f"{_ano}-01-01", f"{_ano}-12-31")
-F_DIR = "(:filial = 'Todas' OR filial = :filial) AND mes BETWEEN date_trunc('MONTH', :data_inicio) AND :data_fim"
-_M = f"{DIR}.vw_dir_mapa"
-_LINHAS = [("receita", "Receita"), ("frota", "Frota"), ("pessoal", "Pessoal"), ("administrativo", "Administrativo"),
-           ("judicial", "Processos judiciais"), ("demais", "Demais custos da operação")]
-_SOMAS = ", ".join(f"coalesce(sum(CASE WHEN linha = '{l}' THEN valor END), 0) AS {c}" for c, l in _LINHAS)
-_RES = """, frota + pessoal + administrativo + judicial + demais AS custo_total,
-       receita - (frota + pessoal + administrativo + judicial + demais) AS saldo,
-       try_divide(receita - (frota + pessoal + administrativo + judicial + demais), receita) AS margem"""
-
-d_dkpi = ds_sql("dir_kpi", "Diretoria - totais", f"SELECT *{_RES} FROM (SELECT {_SOMAS} FROM {_M} WHERE {F_DIR})",
-                [_M], datas=PERIODO)
-d_dmapa = ds_sql("dir_mapa", "Diretoria - mapa", f"""
-WITH l AS (SELECT linha, ordem, sum(valor) AS valor FROM {_M} WHERE {F_DIR} GROUP BY linha, ordem),
-s AS (SELECT 'Saldo' AS linha, 9 AS ordem,
-             sum(CASE WHEN linha = 'Receita' THEN valor ELSE -valor END) AS valor FROM l)
-SELECT concat(ordem, '. ', linha) AS linha,
-       CASE WHEN linha = 'Receita' THEN 'Entrou' WHEN linha = 'Saldo' THEN 'Saldo' ELSE 'Saiu' END AS tipo,
-       CASE WHEN linha IN ('Receita', 'Saldo') THEN valor ELSE -valor END AS valor,
-       abs(valor) AS valor_abs,
-       try_divide(valor, (SELECT sum(valor) FROM l WHERE linha = 'Receita')) AS pct_receita
-FROM (SELECT * FROM l UNION ALL SELECT * FROM s)
-ORDER BY ordem""", [_M], datas=PERIODO)
-d_dmes = ds_sql("dir_mes", "Diretoria - mês a mês", f"""
-SELECT *{_RES} FROM (SELECT mes, {_SOMAS} FROM {_M} WHERE {F_DIR} GROUP BY mes)
-ORDER BY mes""", [_M], datas=PERIODO)
-d_dmesc = ds_sql("dir_mes_custo", "Diretoria - custos por mês", f"""
-SELECT mes, linha, sum(valor) AS valor FROM {_M} WHERE {F_DIR} AND linha <> 'Receita'
-GROUP BY mes, linha ORDER BY mes""", [_M], datas=PERIODO)
-d_dnat = ds_sql("dir_nat", "Diretoria - maiores naturezas", f"""
-SELECT linha, grupo, natureza, natureza_desc, sum(valor) AS valor, count(*) AS pagamentos
-FROM {DIR}.vw_dir_pagamentos WHERE {F_DIR} AND linha <> 'Fora do saldo'
-GROUP BY linha, grupo, natureza, natureza_desc ORDER BY valor DESC LIMIT 100""",
-                [f"{DIR}.vw_dir_pagamentos"], datas=PERIODO)
-d_dfora = ds_sql("dir_fora", "Diretoria - fora do saldo", f"""
-SELECT motivo_fora AS motivo, sum(valor) AS valor, count(*) AS pagamentos
-FROM {DIR}.vw_dir_pagamentos WHERE {F_DIR} AND linha = 'Fora do saldo'
-GROUP BY motivo_fora ORDER BY valor DESC""", [f"{DIR}.vw_dir_pagamentos"], datas=PERIODO)
-
-pagina("Mapa de resultado", [
-    (2, [(texto("""## Mapa de resultado — o que entrou, o que saiu e o saldo
-**Entrou:** faturamento (notas de saída com duplicata) menos devoluções, pelo mês de emissão. **Saiu:** pagamentos feitos no mês, separados pela natureza financeira.
-Empréstimos, financiamentos, compra de bens, parcelamentos e baixas sem saída de caixa **não entram no saldo** (ver conferência no fim). **Margem** = saldo ÷ receita."""), 3),
-         (filtro(), 1), (filtro_data("data_inicio", "Mês de"), 1), (filtro_data("data_fim", "Mês até"), 1)]),
-    (3, [(contador(d_dkpi, "receita", "Receita (entrou)", BRL), 2),
-         (contador(d_dkpi, "custo_total", "Custos (saiu)", BRL), 2),
-         (contador(d_dkpi, "saldo", "Saldo", BRL), 1),
-         (contador(d_dkpi, "margem", "Margem", PCT), 1)]),
-    (3, [(contador(d_dkpi, "frota", "Custo de frota", BRL), 1),
-         (contador(d_dkpi, "pessoal", "Custo com pessoal", BRL), 1),
-         (contador(d_dkpi, "administrativo", "Custo administrativo", BRL), 1),
-         (contador(d_dkpi, "judicial", "Processos judiciais", BRL), 1),
-         (contador(d_dkpi, "demais", "Demais custos da operação", BRL), 2)]),
-    (8, [(grafico("bar", d_dmapa, "Mapa: receita, custos e saldo", ("linha", "Linha"), ("valor", "Valor"),
-                  cor=("tipo", "Tipo"), fmt_y=BRL,
-                  descricao="Receita positiva, custos negativos; o Saldo é a soma das barras"), 4),
-         (tabela(d_dmapa, "Mapa do período", [("linha", "Linha"), ("valor_abs", "Valor"), ("pct_receita", "% da receita")]), 2)]),
-    (7, [(grafico("line", d_dmes, "Receita, custos e saldo por mês", ("mes", "Mês"),
-                  [("receita", "Receita"), ("custo_total", "Custos"), ("saldo", "Saldo")], fmt_y=BRL, tipo_x="temporal"), 3),
-         (grafico("bar", d_dmesc, "Composição dos custos por mês", ("mes", "Mês"), ("valor", "Valor"),
-                  cor=("linha", "Linha"), fmt_y=BRL, tipo_x="temporal"), 3)]),
-    (7, [(tabela(d_dmes, "Mapa mês a mês",
-                 [("mes", "Mês"), ("receita", "Receita"), ("frota", "Frota"), ("pessoal", "Pessoal"),
-                  ("administrativo", "Administrativo"), ("judicial", "Proc. judiciais"),
-                  ("demais", "Demais custos"), ("custo_total", "Custos"), ("saldo", "Saldo"), ("margem", "Margem")]), 6)]),
-    (8, [(tabela(d_dnat, "Maiores custos por natureza",
-                 [("linha", "Linha"), ("grupo", "Grupo"), ("natureza", "Natureza"), ("natureza_desc", "Descrição"),
-                  ("valor", "Valor"), ("pagamentos", "Pagamentos")]), 4),
-         (tabela(d_dfora, "Conferência: pagamentos fora do saldo", [("motivo", "Motivo"), ("valor", "Valor"),
-                                                                    ("pagamentos", "Pagamentos")],
-                 descricao="Saídas do período que não são custo da operação"), 2)]),
-])
-salvar("Diretoria")
 
 print("\n".join(gerados))

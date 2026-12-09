@@ -276,13 +276,13 @@
   ],
   "pages": [
     {
-      "name": "pg_209",
+      "name": "pg_250",
       "displayName": "Usuários e licenças",
       "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
-            "name": "txt_192",
+            "name": "txt_233",
             "multilineTextboxSpec": {
               "lines": [
                 "## Usuários do sistema e licenças\n",
@@ -307,7 +307,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_210",
+            "name": "filtro_251",
             "queries": [
               {
                 "name": "parameter_usr_kpi_data_inicio",
@@ -451,7 +451,7 @@
             "height": 2
           },
           "widget": {
-            "name": "filtro_211",
+            "name": "filtro_252",
             "queries": [
               {
                 "name": "parameter_usr_kpi_data_fim",
@@ -589,7 +589,7 @@
         },
         {
           "widget": {
-            "name": "filtro_193",
+            "name": "filtro_234",
             "queries": [
               {
                 "name": "campo_usr_lista_nome",
@@ -650,7 +650,7 @@
         },
         {
           "widget": {
-            "name": "filtro_194",
+            "name": "filtro_235",
             "queries": [
               {
                 "name": "campo_usr_lista_situacao",
@@ -693,7 +693,7 @@
         },
         {
           "widget": {
-            "name": "kpi_195",
+            "name": "kpi_236",
             "queries": [
               {
                 "name": "main_query",
@@ -741,7 +741,7 @@
         },
         {
           "widget": {
-            "name": "kpi_196",
+            "name": "kpi_237",
             "queries": [
               {
                 "name": "main_query",
@@ -789,7 +789,7 @@
         },
         {
           "widget": {
-            "name": "kpi_197",
+            "name": "kpi_238",
             "queries": [
               {
                 "name": "main_query",
@@ -837,7 +837,7 @@
         },
         {
           "widget": {
-            "name": "kpi_198",
+            "name": "kpi_239",
             "queries": [
               {
                 "name": "main_query",
@@ -885,7 +885,7 @@
         },
         {
           "widget": {
-            "name": "kpi_199",
+            "name": "kpi_240",
             "queries": [
               {
                 "name": "main_query",
@@ -933,7 +933,7 @@
         },
         {
           "widget": {
-            "name": "kpi_200",
+            "name": "kpi_241",
             "queries": [
               {
                 "name": "main_query",
@@ -981,7 +981,7 @@
         },
         {
           "widget": {
-            "name": "bar_201",
+            "name": "bar_242",
             "queries": [
               {
                 "name": "main_query",
@@ -1037,7 +1037,7 @@
         },
         {
           "widget": {
-            "name": "line_202",
+            "name": "line_243",
             "queries": [
               {
                 "name": "main_query",
@@ -1103,7 +1103,7 @@
         },
         {
           "widget": {
-            "name": "tbl_203",
+            "name": "tbl_244",
             "queries": [
               {
                 "name": "main_query",
@@ -1257,7 +1257,7 @@
         },
         {
           "widget": {
-            "name": "bar_204",
+            "name": "bar_245",
             "queries": [
               {
                 "name": "main_query",
@@ -1334,7 +1334,7 @@
         },
         {
           "widget": {
-            "name": "bar_205",
+            "name": "bar_246",
             "queries": [
               {
                 "name": "main_query",
@@ -1403,7 +1403,7 @@
         },
         {
           "widget": {
-            "name": "bar_206",
+            "name": "bar_247",
             "queries": [
               {
                 "name": "main_query",
@@ -1480,7 +1480,7 @@
         },
         {
           "widget": {
-            "name": "tbl_207",
+            "name": "tbl_248",
             "queries": [
               {
                 "name": "main_query",
@@ -1562,7 +1562,7 @@
         },
         {
           "widget": {
-            "name": "tbl_208",
+            "name": "tbl_249",
             "queries": [
               {
                 "name": "main_query",
